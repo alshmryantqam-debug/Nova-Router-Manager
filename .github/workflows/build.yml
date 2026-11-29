@@ -300,7 +300,18 @@ jobs:
       - name: Verify release outputs
         run: |
           set -euo pipefail
-          if [[ "${{ steps.signing.outputs.signed }}" == "true" ]]; then test -s build/nova-release/app-release.apk && test -s build/nova-release/Nova.aab; else test -s build/nova-release/app-release-DEBUG-KEY.apk; fi
+          apk_count="$(find build/nova-release -maxdepth 1 -type f -name '*.apk' | wc -l)"
+          if [[ "$apk_count" -ne 1 ]]; then
+            echo "::error::Expected exactly one installable APK, found $apk_count"
+            find build/nova-release -maxdepth 1 -type f -name '*.apk' -print
+            exit 1
+          fi
+          if [[ "${{ steps.signing.outputs.signed }}" == "true" ]]; then
+            test -s build/nova-release/app-release.apk
+            test -s build/nova-release/Nova.aab
+          else
+            test -s build/nova-release/app-release-DEBUG-KEY.apk
+          fi
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
