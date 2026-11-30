@@ -27,10 +27,7 @@ void main() {
 
     try {
       final connecting = client.connect();
-      final connectionFailure = expectLater(
-        connecting,
-        throwsA(isA<StateError>()),
-      );
+      final connectionFailure = expectLater(connecting, throwsA(isA<StateError>()));
       await client.close();
       await connectionFailure;
       expect(client.isConnected, isFalse);
@@ -42,13 +39,13 @@ void main() {
     }
   });
 
-  test('REST mutations send RouterOS arguments as a JSON body', () async {
+  test('REST add uses PUT on the collection and sends a JSON body', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final mutation = Completer<Map<String, String>>();
 
     server.listen((request) async {
+      request.response.headers.contentType = ContentType.json;
       if (request.uri.path == '/rest/system/identity') {
-        request.response.headers.contentType = ContentType.json;
         request.response.write('{"name":"nova-test"}');
         await request.response.close();
         return;
@@ -64,7 +61,6 @@ void main() {
           'body': body,
         });
       }
-      request.response.headers.contentType = ContentType.json;
       request.response.write('{"ret":"*1"}');
       await request.response.close();
     });
@@ -91,8 +87,8 @@ void main() {
       final received = await mutation.future.timeout(const Duration(seconds: 3));
 
       expect(result.single['ret'], '*1');
-      expect(received['method'], 'POST');
-      expect(received['path'], '/rest/ip/address/add');
+      expect(received['method'], 'PUT');
+      expect(received['path'], '/rest/ip/address');
       expect(received['contentType'], 'application/json');
       expect(received['authorization'], 'Basic ${base64Encode(utf8.encode('nova-test:test-password'))}');
       expect(jsonDecode(received['body']!), <String, String>{
@@ -100,6 +96,113 @@ void main() {
         'interface': 'ether1',
         'comment': 'NOVA:TEST:rest-payload',
       });
+    } finally {
+      await client.close();
+      await server.close(force: true);
+    }
+  });
+
+  test('REST GET filters and proplist are sent as query parameters', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final readRequest = Completer<Uri>();
+
+    server.listen((request) async {
+      request.response.headers.contentType = ContentType.json;
+      if (request.uri.path == '/rest/system/identity') {
+        request.response.write('{"name":"nova-test"}');
+      } else {
+        if (!readRequest.isCompleted) readRequest.complete(request.uri);
+        request.response.write('[{"name":"ether1","running":"true"}]');
+      }
+      await request.response.close();
+    });
+
+    final client = RouterOsClient(
+      host: '127.0.0.1',
+      port: server.port,
+      username: 'nova-test',
+      password: 'test-password',
+      useRestApi: true,
+      autoReconnect: false,
+    );
+
+    try {
+      await client.connect();
+      final rows = await client.command(
+        '/interface/print',
+        args: const <String, String>{
+          'name': 'ether1',
+          '.proplist': 'name,running',
+        },
+      );
+      final uri = await readRequest.future.timeout(const Duration(seconds: 3));
+
+      expect(rows.single['name'], 'ether1');
+      expect(uri.path, '/rest/interface');
+      expect(uri.queryParameters['name'], 'ether1');
+      expect(uri.queryParameters['.proplist'], 'name,running');
+    } finally {
+      await client.close();
+      await server.close(force: true);
+    }
+  });
+
+  test('REST set and remove use item paths and the correct HTTP methods', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final requests = <Map<String, String>>[];
+    final allRequests = Completer<void>();
+
+    server.listen((request) async {
+      request.response.headers.contentType = ContentType.json;
+      if (request.uri.path == '/rest/system/identity') {
+        request.response.write('{"name":"nova-test"}');
+        await request.response.close();
+        return;
+      }
+
+      final body = await utf8.decoder.bind(request).join();
+      requests.add(<String, String>{
+        'method': request.method,
+        'path': request.uri.path,
+        'body': body,
+      });
+      if (requests.length == 2 && !allRequests.isCompleted) allRequests.complete();
+      request.response.write('{}');
+      await request.response.close();
+    });
+
+    final client = RouterOsClient(
+      host: '127.0.0.1',
+      port: server.port,
+      username: 'nova-test',
+      password: 'test-password',
+      useRestApi: true,
+      autoReconnect: false,
+    );
+
+    try {
+      await client.connect();
+      await client.command(
+        '/ip/address/set',
+        args: const <String, String>{
+          'numbers': 'address-1',
+          'comment': 'updated-by-nova',
+        },
+      );
+      await client.command(
+        '/ip/address/remove',
+        args: const <String, String>{'numbers': 'address-1'},
+      );
+      await allRequests.future.timeout(const Duration(seconds: 3));
+
+      expect(requests[0]['method'], 'PATCH');
+      expect(requests[0]['path'], '/rest/ip/address/address-1');
+      expect(jsonDecode(requests[0]['body']), <String, String>{
+        'comment': 'updated-by-nova',
+      });
+      expect(requests[1]['method'], 'DELETE');
+      expect(requests[1]['path'], '/rest/ip/address/address-1');
+      expect(requests[1]['body'], isEmpty);
     } finally {
       await client.close();
       await server.close(force: true);
