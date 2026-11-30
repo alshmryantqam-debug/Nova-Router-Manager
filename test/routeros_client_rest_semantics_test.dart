@@ -9,6 +9,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('REST print filters and CRUD methods follow RouterOS semantics', () async {
+    await HttpOverrides.runZoned(() async {
     final requests = <({
       String method,
       String path,
@@ -128,5 +129,6 @@ void main() {
     expect(calls[3].method, 'DELETE');
     expect(calls[3].path, '/rest/ip/address/*1');
     expect(calls[3].body, isEmpty);
+    }, createHttpClient: (context) => HttpClient(context: context));
   });
 }
