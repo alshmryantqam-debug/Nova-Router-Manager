@@ -335,9 +335,13 @@ class RouterOsClient {
       final isAdd = path.endsWith('/add');
       final isSet = path.endsWith('/set');
       final isRemove = path.endsWith('/remove');
-      final method = isPrint ? 'GET' : isAdd ? 'POST' : isSet ? 'PATCH' : isRemove ? 'DELETE' : 'POST';
+      final method = isPrint ? 'GET' : isAdd ? 'PUT' : isSet ? 'PATCH' : isRemove ? 'DELETE' : 'POST';
       var resource = _restResource(path);
       final payload = <String, String>{...args};
+      if (isAdd) {
+        // RouterOS REST creates resources with PUT on the collection URL.
+        resource = resource.replaceFirst(RegExp(r'/add$'), '');
+      }
       if (isSet || isRemove) {
         final id = payload.remove('numbers') ?? payload.remove('.id') ?? payload.remove('id');
         if (id == null || id.isEmpty) {
@@ -649,7 +653,11 @@ class RouterOsClient {
   }) async {
     final scheme = useSsl ? 'https' : 'http';
     final webPort = port == 8728 ? (useSsl ? 443 : 80) : port;
-    final uri = Uri(scheme: scheme, host: host, port: webPort, path: '/rest${_restResource(resource)}');
+    var uri = Uri(scheme: scheme, host: host, port: webPort, path: '/rest${_restResource(resource)}');
+    if (method == 'GET' && args.isNotEmpty) {
+      // RouterOS REST applies GET filters and .proplist through URL query parameters.
+      uri = uri.replace(queryParameters: args);
+    }
     final credentials = base64Encode(utf8.encode('$username:$password'));
     _ensureUsable();
     final httpClient = _restHttpClient;
