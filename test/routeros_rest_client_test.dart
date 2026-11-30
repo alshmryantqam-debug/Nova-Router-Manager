@@ -197,7 +197,7 @@ void main() {
 
       expect(requests[0]['method'], 'PATCH');
       expect(requests[0]['path'], '/rest/ip/address/address-1');
-      expect(jsonDecode(requests[0]['body']), <String, String>{
+      expect(jsonDecode(requests[0]['body']!), <String, String>{
         'comment': 'updated-by-nova',
       });
       expect(requests[1]['method'], 'DELETE');
