@@ -314,6 +314,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               ? _buildNetworkMap()
               : _section == _DashboardSection.tools
                   ? _buildTools()
+                  : _section == _DashboardSection.firewall
+                      ? _buildFirewallHub()
                   : _section == _DashboardSection.monitoring
                       ? _buildMonitoring()
                       : _section == _DashboardSection.hotspot
@@ -686,6 +688,66 @@ Widget _buildTools() => ListView(
       ]),
       const SizedBox(height: 16),
       _NetworkMapAction(icon: Icons.settings_rounded, title: 'إعدادات النظام والتطبيق', subtitle: 'الاتصال والأمان والنسخ الاحتياطي', onTap: () => _selectSection(_DashboardSection.appSettings)),
+    ],
+  );
+
+  Widget _buildFirewallHub() => ListView(
+    padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
+    children: [
+      const _SectionHeading(
+        title: 'مركز حماية الشبكة',
+        subtitle: 'أدوات الجدار الناري الفعلية — اختر القسم المطلوب',
+      ),
+      const SizedBox(height: 14),
+      _NetworkMapAction(
+        icon: Icons.rule_folder_outlined,
+        title: 'قواعد NAT وقوائم العناوين',
+        subtitle: 'مراجعة وإدارة قواعد NAT وAddress Lists على الراوتر',
+        onTap: () => _selectSection(_DashboardSection.natAddressLists),
+      ),
+      const SizedBox(height: 9),
+      _NetworkMapAction(
+        icon: Icons.device_hub_outlined,
+        title: 'توزيع الأحمال PCC',
+        subtitle: 'إعداد ومراجعة قواعد توزيع WAN',
+        onTap: () => _selectSection(_DashboardSection.pccWizard),
+      ),
+      const SizedBox(height: 9),
+      _NetworkMapAction(
+        icon: Icons.shield_outlined,
+        title: 'حماية RAW وأولوية DNS وPing',
+        subtitle: 'قواعد RAW وQoS المساعدة لحركة الشبكة',
+        onTap: () => _selectSection(_DashboardSection.rawQosWizard),
+      ),
+      const SizedBox(height: 9),
+      _NetworkMapAction(
+        icon: Icons.admin_panel_settings_outlined,
+        title: 'الأمان الخارجي وتحويل المنافذ',
+        subtitle: 'مراجعة خدمات الوصول الخارجي وقواعد Port Forward',
+        onTap: () => _selectSection(_DashboardSection.externalSecurity),
+      ),
+      const SizedBox(height: 16),
+      Container(
+        padding: const EdgeInsets.all(13),
+        decoration: BoxDecoration(
+          color: const Color(0xFF25151D),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: _danger.withOpacity(.28)),
+        ),
+        child: const Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.info_outline_rounded, color: _danger, size: 19),
+            SizedBox(width: 9),
+            Expanded(
+              child: Text(
+                'لا تطبّق قواعد حماية أو NAT قبل مراجعة تأثيرها على PCC وPPPoE وHotspot. كل تعديل يجب التحقق منه على الراوتر بعد التنفيذ.',
+                style: TextStyle(color: Color(0xFFE7C8D0), fontSize: 11, height: 1.5),
+              ),
+            ),
+          ],
+        ),
+      ),
     ],
   );
 
