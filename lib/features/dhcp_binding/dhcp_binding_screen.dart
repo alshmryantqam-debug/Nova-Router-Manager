@@ -85,7 +85,7 @@ class _LeasesState extends State<_Leases> {
       ],
     ));
     controller.dispose();
-    if (result == null) return;
+    if (!mounted || result == null) return;
     if (_isRouterTrue(row['dynamic'])) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ثبّت عنوان IP أولاً قبل تحديد السرعة.')));
       return;
