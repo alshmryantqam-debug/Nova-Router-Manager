@@ -219,18 +219,20 @@ class _BindingsState extends State<_Bindings> {
 
   Future<void> _delete(Map<String,String> row) async {
     final id = row['.id'] ?? '';
-    if (id.isEmpty || _isRouterTrue(row['dynamic'])) return;
+    if (id.isEmpty || _isRouterTrue(row['dynamic']) || _busy.contains(id)) return;
     final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
       title: const Text('حذف القاعدة؟'),
       actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف'))],
     ));
-    if (ok != true) return;
+    if (ok != true || !mounted || _busy.contains(id)) return;
+    setState(() => _busy.add(id));
     try {
       await widget.client.verifiedCommand('/ip/hotspot/ip-binding/remove', args: {'.id': id});
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حذف القاعدة بعد التحقق.')));
       await _load();
     }
     catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_friendly(e)), backgroundColor: _red)); }
+    finally { if (mounted) setState(() => _busy.remove(id)); }
   }
 
   @override
