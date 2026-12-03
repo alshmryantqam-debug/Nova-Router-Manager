@@ -250,7 +250,9 @@ class _BindingsState extends State<_Bindings> {
           leading: Icon(type == 'blocked' ? Icons.block : type == 'bypassed' ? Icons.verified_user : Icons.rule, color: color),
           title: Text((r['mac-address'] ?? '').isNotEmpty ? r['mac-address']! : (r['address'] ?? 'بدون عنوان'), style: const TextStyle(color: Colors.white), textDirection: TextDirection.ltr),
           subtitle: Text([type.toUpperCase(), if ((r['address'] ?? '').isNotEmpty) 'IP: ' + r['address']!, if ((r['server'] ?? '').isNotEmpty) 'Server: ' + r['server']!, if ((r['comment'] ?? '').isNotEmpty) r['comment']!].join(' · '), style: const TextStyle(color: _muted)),
-          trailing: PopupMenuButton<String>(onSelected: (v) { if (v == 'toggle') _toggle(r); if (v == 'delete') _delete(r); }, itemBuilder: (_) => const [
+          trailing: _busy.contains(r['.id'] ?? '')
+              ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2))
+              : PopupMenuButton<String>(enabled: !_isRouterTrue(r['dynamic']), onSelected: (v) { if (v == 'toggle') _toggle(r); if (v == 'delete') _delete(r); }, itemBuilder: (_) => const [
             PopupMenuItem(value: 'toggle', child: Text('تفعيل / تعطيل')),
             PopupMenuItem(value: 'delete', child: Text('حذف')),
           ]),
