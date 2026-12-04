@@ -196,7 +196,7 @@ class _BindingsState extends State<_Bindings> {
       ],
     )));
     mac.dispose(); ip.dispose(); server.dispose(); comment.dispose();
-    if (values == null) return;
+    if (values == null || !mounted) return;
     try {
       await widget.client.verifiedCommand('/ip/hotspot/ip-binding/add', args: values);
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تمت إضافة IP Binding والتحقق منه.')));
