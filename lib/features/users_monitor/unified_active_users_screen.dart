@@ -71,7 +71,7 @@ class _UnifiedActiveUsersScreenState extends ConsumerState<UnifiedActiveUsersScr
    Padding(padding:const EdgeInsets.symmetric(horizontal:12),child:DropdownButtonFormField<_SortMode>(value:_sort,dropdownColor:_panel,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'ترتيب القائمة',labelStyle:TextStyle(color:_muted)),items:const [DropdownMenuItem(value:_SortMode.download,child:Text('الأعلى Download')),DropdownMenuItem(value:_SortMode.upload,child:Text('الأعلى Upload')),DropdownMenuItem(value:_SortMode.data,child:Text('الأعلى استهلاكاً')),DropdownMenuItem(value:_SortMode.oldest,child:Text('أقدم اتصال')),DropdownMenuItem(value:_SortMode.newest,child:Text('أحدث اتصال'))],onChanged:(v){if(v!=null)setState(()=>_sort=v);})),
    if(_error!=null)Padding(padding:const EdgeInsets.all(8),child:Text(_error!,style:const TextStyle(color:_danger,fontSize:11))),if(_busy)const LinearProgressIndicator(color:_accent),
    Padding(padding:const EdgeInsets.fromLTRB(10,6,10,10),child:Row(children:[
-   _summary('متصل',_users.length.toString(),_rx,Icons.check_circle_rounded),
+   _summary('العناصر',_users.length.toString(),_rx,Icons.check_circle_rounded),
    _summary('PPPoE',_users.where((u)=>u.kind=='PPPoE').length.toString(),_tx,Icons.settings_ethernet_rounded),
    _summary('Hotspot',_users.where((u)=>u.kind=='Hotspot').length.toString(),const Color(0xFFB026FF),Icons.wifi_tethering_rounded),
    _summary('Queues',_users.where((u)=>u.kind=='Simple Queue').length.toString(),const Color(0xFFFF9100),Icons.speed_rounded),
