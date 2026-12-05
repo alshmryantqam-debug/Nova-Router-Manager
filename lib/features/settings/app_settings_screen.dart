@@ -111,8 +111,10 @@ class _AppSettingsScreenState extends ConsumerState<AppSettingsScreen> {
 
   Future<void> _setPin() async {
     final pin = await _askSecret(title: 'تفعيل قفل التطبيق', label: 'اختر PIN من 4 إلى 8 أرقام', pin: true);
-    if (pin == null) return;
-    if (!await _askConfirmPin(pin)) {
+    if (!mounted || pin == null) return;
+    final confirmed = await _askConfirmPin(pin);
+    if (!mounted) return;
+    if (!confirmed) {
       _message('رمزا PIN غير متطابقين.', isError: true);
       return;
     }
