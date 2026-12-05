@@ -60,6 +60,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   _DashboardSection _section = _DashboardSection.home;
   List<RouterInterface> _interfaces = <RouterInterface>[];
+  List<String> _wirelessInterfaces = <String>[];
+  List<String> _bridgeInterfaces = <String>[];
+  int? _onlinePppoeCount;
+  int? _onlineHotspotCount;
   String? _selectedInterface;
   String? _interfaceError;
   bool _loadingInterfaces = true;
@@ -102,6 +106,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       return await client.command(path);
     } catch (_) {
       return <Map<String, String>>[];
+    }
+  }
+
+  static Future<List<Map<String, String>>?> _optionalCommand(RouterOsClient client, String path) async {
+    try {
+      return await client.command(path);
+    } catch (_) {
+      return null;
     }
   }
 
@@ -168,11 +180,42 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           .map(RouterInterface.fromMap)
           .toList(growable: false)
         ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+
+      // Optional services are queried independently because RouterOS v6 and v7
+      // expose wireless and Wi-Fi under different menu paths.
+      final topology = await Future.wait<List<Map<String, String>>?>([
+        _optionalCommand(client, '/ppp/active/print'),
+        _optionalCommand(client, '/ip/hotspot/active/print'),
+        _optionalCommand(client, '/interface/wireless/print'),
+        _optionalCommand(client, '/interface/wifi/print'),
+      ]);
       if (!mounted) return;
+
+      final wirelessRows = <Map<String, String>>[
+        ...?topology[2],
+        ...?topology[3],
+      ];
+      final wirelessNames = wirelessRows
+          .map((row) => row['name'] ?? '')
+          .where((name) => name.trim().isNotEmpty)
+          .toSet()
+          .toList()
+        ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+      final bridgeNames = interfaces
+          .where((item) =>
+              item.type.toLowerCase().contains('bridge') ||
+              item.name.toLowerCase().startsWith('bridge'))
+          .map((item) => item.name)
+          .toList(growable: false);
+
       final old = _selectedInterface;
       final selected = interfaces.any((item) => item.name == old) ? old : (interfaces.isEmpty ? null : interfaces.first.name);
       setState(() {
         _interfaces = interfaces;
+        _wirelessInterfaces = wirelessNames;
+        _bridgeInterfaces = bridgeNames;
+        _onlinePppoeCount = topology[0]?.length;
+        _onlineHotspotCount = topology[1]?.length;
         _selectedInterface = selected;
         _loadingInterfaces = false;
         _interfaceError = interfaces.isEmpty ? 'لم يُرجع الراوتر أي واجهات.' : null;
@@ -627,7 +670,13 @@ Widget _buildNetworkMap() => StreamBuilder<DashboardSnapshot>(
       if (!snapshot.hasData) return const Center(child: CircularProgressIndicator(color: _accent));
       final data = snapshot.data!;
       final active = _interfaces.where((item) => item.running).length;
-      final wan = _interfaces.where((item) => RegExp(r'wan|starlink|ether[123]|sfp').hasMatch(item.name.toLowerCase())).take(2).toList();
+      final wan = _interfaces.where((item) => RegExp(r'wan|starlink|ether[123]|sfp').hasMatch(item.name.toLowerCase())).take(3).toList();
+      final wirelessTitle = _wirelessInterfaces.isEmpty ? 'Wireless' : _wirelessInterfaces.first;
+      final wirelessSubtitle = _wirelessInterfaces.isEmpty ? 'لا توجد واجهات لاسلكية مكتشفة' : _wirelessInterfaces.length.toString() + ' واجهة لاسلكية';
+      final bridgeTitle = _bridgeInterfaces.isEmpty ? 'Bridge' : _bridgeInterfaces.first;
+      final bridgeSubtitle = _bridgeInterfaces.isEmpty ? 'لا توجد Bridge مكتشفة' : _bridgeInterfaces.length.toString() + ' واجهة Bridge';
+      final pppoeLabel = _onlinePppoeCount == null ? 'PPPoE —' : 'PPPoE ' + _onlinePppoeCount.toString();
+      final hotspotLabel = _onlineHotspotCount == null ? 'Hotspot —' : 'Hotspot ' + _onlineHotspotCount.toString();
       return ListView(padding: const EdgeInsets.fromLTRB(13, 8, 13, 20), children: [
         Row(children: [
           const Expanded(child: Text('خريطة الشبكة', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900))),
@@ -653,9 +702,9 @@ Widget _buildNetworkMap() => StreamBuilder<DashboardSnapshot>(
                 Positioned(left: 0, top: 25, width: c.maxWidth * .31, child: _TopologyNode(icon: Icons.satellite_alt_rounded, title: wan.isNotEmpty ? wan[0].name : 'WAN 1', subtitle: wan.isNotEmpty ? (wan[0].running ? 'متصل' : 'متوقف') : 'غير مكتشف', color: wan.isNotEmpty && wan[0].running ? _rxColor : _accent)),
                 Positioned(right: 0, top: 25, width: c.maxWidth * .31, child: _TopologyNode(icon: Icons.cell_tower_rounded, title: wan.length > 1 ? wan[1].name : 'WAN 2', subtitle: wan.length > 1 ? (wan[1].running ? 'متصل' : 'متوقف') : 'غير مكتشف', color: wan.length > 1 && wan[1].running ? _rxColor : _accent)),
                 Positioned(left: c.maxWidth * .32, right: c.maxWidth * .32, top: 88, child: _TopologyNode(icon: Icons.router_rounded, title: data.boardName, subtitle: 'RouterOS ' + data.version, color: _accent, featured: true)),
-                Positioned(left: 0, top: 245, width: c.maxWidth * .31, child: const _TopologyNode(icon: Icons.wifi_tethering_rounded, title: 'شبكة Wi-Fi', subtitle: 'واجهات لاسلكية', color: Color(0xFF37DDF2))),
-                Positioned(left: c.maxWidth * .345, right: c.maxWidth * .345, top: 245, child: const _TopologyNode(icon: Icons.dns_rounded, title: 'السويتشات', subtitle: 'Bridge / Ethernet', color: Color(0xFFB77AFF))),
-                Positioned(right: 0, top: 245, width: c.maxWidth * .31, child: const _TopologyNode(icon: Icons.groups_rounded, title: 'المشتركون', subtitle: 'PPPoE / Hotspot', color: Color(0xFF37DDF2))),
+                Positioned(left: 0, top: 245, width: c.maxWidth * .31, child: _TopologyNode(icon: Icons.wifi_tethering_rounded, title: wirelessTitle, subtitle: wirelessSubtitle, color: const Color(0xFF37DDF2))),
+                Positioned(left: c.maxWidth * .345, right: c.maxWidth * .345, top: 245, child: _TopologyNode(icon: Icons.dns_rounded, title: bridgeTitle, subtitle: bridgeSubtitle, color: const Color(0xFFB77AFF))),
+                Positioned(right: 0, top: 245, width: c.maxWidth * .31, child: _TopologyNode(icon: Icons.groups_rounded, title: 'المشتركون', subtitle: pppoeLabel + ' • ' + hotspotLabel, color: const Color(0xFF37DDF2))),
                 Positioned(left: 0, right: 0, bottom: 0, child: Center(child: Text(active.toString() + ' / ' + _interfaces.length.toString() + ' واجهة فعّالة', style: const TextStyle(color: Color(0xFF39E6A5), fontSize: 10, fontWeight: FontWeight.w800)))),
               ],
             ))),
@@ -671,6 +720,12 @@ Widget _buildNetworkMap() => StreamBuilder<DashboardSnapshot>(
         _NetworkMapAction(icon: Icons.monitor_heart_rounded, title: 'مراقبة WAN', subtitle: 'حالة الاتصال والانقطاع', onTap: () => _selectSection(_DashboardSection.netwatch)),
         const SizedBox(height: 8),
         _NetworkMapAction(icon: Icons.cell_tower_rounded, title: 'الأبراج والروابط اللاسلكية', subtitle: 'إدارة مواقع وأجهزة الربط', onTap: () => _selectSection(_DashboardSection.wirelessTowers)),
+        if (wan.length > 2) ...wan.skip(2).map((item) => _NetworkMapAction(
+          icon: Icons.router_rounded,
+          title: item.name,
+          subtitle: item.running ? 'خط إنترنت متصل' : 'خط إنترنت متوقف',
+          onTap: () => _selectSection(_DashboardSection.interfaces),
+        )),
       ]);
     },
   );
