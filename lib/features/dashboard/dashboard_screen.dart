@@ -1371,10 +1371,10 @@ class _NovaNavItem extends StatelessWidget {
             border: Border.all(color: selected ? _accent.withOpacity(0.22) : Colors.transparent),
           ),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, color: selected ? _accent : const Color(0xFF8194B0), size: 21),
+            Icon(icon, color: selected ? _accent : const Color(0xFF8194B0), size: 23),
             const SizedBox(height: 3),
             Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: selected ? _accent : const Color(0xFF8194B0), fontSize: 9,
+              style: TextStyle(color: selected ? _accent : const Color(0xFF8194B0), fontSize: 10,
                 fontWeight: selected ? FontWeight.w900 : FontWeight.w600)),
             const SizedBox(height: 3),
             AnimatedContainer(
