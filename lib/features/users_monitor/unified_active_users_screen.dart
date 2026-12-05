@@ -14,7 +14,8 @@ class _LiveUser {
  final double rxMbps,txMbps; final int bytes;
 }
 class UnifiedActiveUsersScreen extends ConsumerStatefulWidget {
- const UnifiedActiveUsersScreen({super.key});
+ const UnifiedActiveUsersScreen({super.key, this.embedded = false});
+ final bool embedded;
  @override ConsumerState<UnifiedActiveUsersScreen> createState()=>_UnifiedActiveUsersScreenState();
 }
 class _UnifiedActiveUsersScreenState extends ConsumerState<UnifiedActiveUsersScreen> {
@@ -65,7 +66,7 @@ class _UnifiedActiveUsersScreenState extends ConsumerState<UnifiedActiveUsersScr
  @override Widget build(BuildContext context){
   final q=_search.text.trim().toLowerCase();final list=_users.where((u)=>q.isEmpty||[u.name,u.address,u.mac,u.comment].any((x)=>x.toLowerCase().contains(q))).toList();
   list.sort((a,b)=>switch(_sort){_SortMode.download=>b.rxMbps.compareTo(a.rxMbps),_SortMode.upload=>b.txMbps.compareTo(a.txMbps),_SortMode.data=>b.bytes.compareTo(a.bytes),_SortMode.oldest=>_up(b.uptime).compareTo(_up(a.uptime)),_SortMode.newest=>_up(a.uptime).compareTo(_up(b.uptime))});
-  return Scaffold(backgroundColor:_bg,appBar:AppBar(backgroundColor:_bg,foregroundColor:Colors.white,centerTitle:true,title:const Text('إدارة المشتركين',style:TextStyle(fontSize:17,fontWeight:FontWeight.w900)),actions:[IconButton(onPressed:()=>_refresh(),icon:const Icon(Icons.refresh,color:_accent))]),body:Column(children:[
+  return Scaffold(backgroundColor:_bg,appBar:widget.embedded?null:AppBar(backgroundColor:_bg,foregroundColor:Colors.white,centerTitle:true,title:const Text('إدارة المشتركين',style:TextStyle(fontSize:17,fontWeight:FontWeight.w900)),actions:[IconButton(onPressed:()=>_refresh(),icon:const Icon(Icons.refresh,color:_accent))]),body:Column(children:[
    Padding(padding:const EdgeInsets.all(12),child:TextField(controller:_search,onChanged:(_)=>setState((){}),style:const TextStyle(color:Colors.white),decoration:InputDecoration(prefixIcon:const Icon(Icons.search,color:_accent),hintText:'البحث عن مشترك...',hintStyle:const TextStyle(color:_muted,fontSize:12),filled:true,fillColor:const Color(0xCC07152D),contentPadding:const EdgeInsets.symmetric(horizontal:16,vertical:12),enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(99),borderSide:BorderSide(color:_accent.withOpacity(.48))),focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(99),borderSide:const BorderSide(color:_accent,width:1.4))))),
    Padding(padding:const EdgeInsets.symmetric(horizontal:12),child:DropdownButtonFormField<_SortMode>(value:_sort,dropdownColor:_panel,style:const TextStyle(color:Colors.white),decoration:const InputDecoration(labelText:'ترتيب القائمة',labelStyle:TextStyle(color:_muted)),items:const [DropdownMenuItem(value:_SortMode.download,child:Text('الأعلى Download')),DropdownMenuItem(value:_SortMode.upload,child:Text('الأعلى Upload')),DropdownMenuItem(value:_SortMode.data,child:Text('الأعلى استهلاكاً')),DropdownMenuItem(value:_SortMode.oldest,child:Text('أقدم اتصال')),DropdownMenuItem(value:_SortMode.newest,child:Text('أحدث اتصال'))],onChanged:(v){if(v!=null)setState(()=>_sort=v);})),
    if(_error!=null)Padding(padding:const EdgeInsets.all(8),child:Text(_error!,style:const TextStyle(color:_danger,fontSize:11))),if(_busy)const LinearProgressIndicator(color:_accent),
