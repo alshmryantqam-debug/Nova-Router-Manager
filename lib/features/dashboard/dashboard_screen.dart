@@ -429,8 +429,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           child: Row(children: [
             _NovaNavItem(icon: Icons.home_rounded, label: 'الرئيسية', selected: _section == _DashboardSection.home, onTap: () => _selectSection(_DashboardSection.home)),
             _NovaNavItem(icon: Icons.people_alt_rounded, label: 'المشتركين', selected: _section == _DashboardSection.subscribers, onTap: () => _selectSection(_DashboardSection.subscribers)),
-            _NovaNavItem(icon: Icons.hub_rounded, label: 'الشبكة', selected: _section == _DashboardSection.networkMap || _section == _DashboardSection.neighbors || _section == _DashboardSection.interfaces || _section == _DashboardSection.netwatch || _section == _DashboardSection.wirelessTowers || _section == _DashboardSection.liveTorch || _section == _DashboardSection.firewall || _section == _DashboardSection.queues || _section == _DashboardSection.dhcpBinding || _section == _DashboardSection.traceroute, onTap: () => _selectSection(_DashboardSection.networkMap)),
-            _NovaNavItem(icon: Icons.grid_view_rounded, label: 'المزيد', selected: _section == _DashboardSection.appSettings || _section == _DashboardSection.tools || _section == _DashboardSection.system, onTap: () => _selectSection(_DashboardSection.tools)),
+            _NovaNavItem(icon: Icons.hub_rounded, label: 'الشبكة', selected: _section == _DashboardSection.networkMap || _section == _DashboardSection.tools || _section == _DashboardSection.neighbors || _section == _DashboardSection.interfaces || _section == _DashboardSection.netwatch || _section == _DashboardSection.wirelessTowers || _section == _DashboardSection.liveTorch || _section == _DashboardSection.firewall || _section == _DashboardSection.queues || _section == _DashboardSection.dhcpBinding || _section == _DashboardSection.traceroute, onTap: () => _selectSection(_DashboardSection.networkMap)),
+            _NovaNavItem(icon: Icons.grid_view_rounded, label: 'المزيد', selected: _section == _DashboardSection.appSettings, onTap: () => _selectSection(_DashboardSection.appSettings)),
           ]),
         ),
       );
@@ -713,6 +713,8 @@ Widget _buildNetworkMap() => StreamBuilder<DashboardSnapshot>(
           ]),
         ),
         const SizedBox(height: 12),
+        _NetworkMapAction(icon: Icons.grid_view_rounded, title: 'أدوات الشبكة المتقدمة', subtitle: 'Torch وPing وTraceroute وFirewall وQueues', onTap: () => _selectSection(_DashboardSection.tools)),
+        const SizedBox(height: 8),
         _NetworkMapAction(icon: Icons.settings_ethernet_rounded, title: 'واجهات الاتصال', subtitle: 'Ethernet · Bridge · VLAN · SFP', onTap: () => _selectSection(_DashboardSection.interfaces)),
         const SizedBox(height: 8),
         _NetworkMapAction(icon: Icons.radar_rounded, title: 'الجيران والأجهزة', subtitle: 'استكشاف الأجهزة المتصلة', onTap: () => _selectSection(_DashboardSection.neighbors)),
