@@ -26,6 +26,7 @@ import '../network/netwatch_wan_screen.dart';
 import '../hotspot/hotspot_sales_report_screen.dart';
 import '../ip_management/ip_arp_dns_screen.dart';
 import '../diagnostics/bandwidth_test_screen.dart';
+import '../diagnostics/traceroute_screen.dart';
 import '../settings/app_security_service.dart';
 import '../remote_access/wireguard_tunnel_screen.dart';
 import '../remote_access/cgnat_bypass_screen.dart';
@@ -44,7 +45,7 @@ const Color _rxColor = Color(0xFF43D9A3);
 const Color _txColor = Color(0xFF67B7FF);
 const Color _danger = Color(0xFFFF657A);
 
-enum _DashboardSection { home, networkMap, tools, monitoring, appSettings, hotspot, pppoe, queues, firewall, neighbors, dhcpBinding, system, interfaces, liveTorch, apiTerminal, netwatch, hotspotSales, ipArpDns, natAddressLists, pccWizard, bandwidthTest, remoteAccess, cgnatBypass, externalSecurity, wirelessTowers, rawQosWizard, telegramAlerts, hotspotTemplateInstaller }
+enum _DashboardSection { home, subscribers, networkMap, tools, monitoring, appSettings, hotspot, pppoe, queues, firewall, neighbors, dhcpBinding, system, interfaces, liveTorch, apiTerminal, netwatch, hotspotSales, ipArpDns, natAddressLists, pccWizard, bandwidthTest, traceroute, remoteAccess, cgnatBypass, externalSecurity, wirelessTowers, rawQosWizard, telegramAlerts, hotspotTemplateInstaller }
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -310,12 +311,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       ),
       body: _section == _DashboardSection.home
           ? _buildHome()
-          : _section == _DashboardSection.networkMap
+          : _section == _DashboardSection.subscribers
+              ? const UnifiedActiveUsersScreen(embedded: true)
+              : _section == _DashboardSection.networkMap
               ? _buildNetworkMap()
               : _section == _DashboardSection.tools
                   ? _buildTools()
                   : _section == _DashboardSection.firewall
                       ? _buildFirewallHub()
+                      : _section == _DashboardSection.traceroute
+                          ? const TracerouteScreen()
                   : _section == _DashboardSection.monitoring
                       ? _buildMonitoring()
                       : _section == _DashboardSection.hotspot
@@ -380,9 +385,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           top: false,
           child: Row(children: [
             _NovaNavItem(icon: Icons.home_rounded, label: 'الرئيسية', selected: _section == _DashboardSection.home, onTap: () => _selectSection(_DashboardSection.home)),
-            _NovaNavItem(icon: Icons.people_alt_rounded, label: 'المشتركين', selected: _section == _DashboardSection.hotspot || _section == _DashboardSection.pppoe || _section == _DashboardSection.hotspotSales, onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const UnifiedActiveUsersScreen()))),
-            _NovaNavItem(icon: Icons.hub_rounded, label: 'الشبكة', selected: _section == _DashboardSection.networkMap || _section == _DashboardSection.neighbors || _section == _DashboardSection.interfaces || _section == _DashboardSection.netwatch || _section == _DashboardSection.wirelessTowers || _section == _DashboardSection.liveTorch, onTap: () => _selectSection(_DashboardSection.networkMap)),
-            _NovaNavItem(icon: Icons.grid_view_rounded, label: 'المزيد', selected: _section == _DashboardSection.appSettings, onTap: () => _selectSection(_DashboardSection.appSettings)),
+            _NovaNavItem(icon: Icons.people_alt_rounded, label: 'المشتركين', selected: _section == _DashboardSection.subscribers, onTap: () => _selectSection(_DashboardSection.subscribers)),
+            _NovaNavItem(icon: Icons.hub_rounded, label: 'الشبكة', selected: _section == _DashboardSection.networkMap || _section == _DashboardSection.neighbors || _section == _DashboardSection.interfaces || _section == _DashboardSection.netwatch || _section == _DashboardSection.wirelessTowers || _section == _DashboardSection.liveTorch || _section == _DashboardSection.firewall || _section == _DashboardSection.queues || _section == _DashboardSection.dhcpBinding || _section == _DashboardSection.traceroute, onTap: () => _selectSection(_DashboardSection.networkMap)),
+            _NovaNavItem(icon: Icons.grid_view_rounded, label: 'المزيد', selected: _section == _DashboardSection.appSettings || _section == _DashboardSection.tools || _section == _DashboardSection.system, onTap: () => _selectSection(_DashboardSection.tools)),
           ]),
         ),
       );
@@ -411,6 +416,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ),
             const SizedBox(height: 10),
             _drawerItem(_DashboardSection.home, Icons.dashboard_rounded, 'الرئيسية'),
+            _drawerItem(_DashboardSection.subscribers, Icons.people_alt_rounded, 'إدارة المشتركين'),
             _drawerItem(_DashboardSection.networkMap, Icons.account_tree_rounded, 'خريطة الشبكة'),
             _drawerItem(_DashboardSection.tools, Icons.grid_view_rounded, 'أدوات الشبكة'),
             _drawerItem(_DashboardSection.monitoring, Icons.query_stats_rounded, 'المراقبة والتحليل'),
@@ -470,6 +476,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   String _sectionTitle(_DashboardSection section) {
     switch (section) {
       case _DashboardSection.home: return 'الرئيسية';
+      case _DashboardSection.subscribers: return 'إدارة المشتركين';
       case _DashboardSection.networkMap: return 'خريطة الشبكة';
       case _DashboardSection.tools: return 'أدوات الشبكة';
       case _DashboardSection.monitoring: return 'المراقبة والتحليل';
@@ -490,6 +497,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       case _DashboardSection.natAddressLists: return 'قواعد NAT وقوائم العناوين';
       case _DashboardSection.pccWizard: return 'معالج توزيع الأحمال PCC';
       case _DashboardSection.bandwidthTest: return 'اختبار سرعة الاتصال';
+      case _DashboardSection.traceroute: return 'تتبّع مسار الشبكة';
       case _DashboardSection.remoteAccess: return 'الوصول الخارجي والأنفاق';
       case _DashboardSection.cgnatBypass: return 'تجاوز CGNAT عبر ZeroTier وVPN';
       case _DashboardSection.externalSecurity: return 'الأمان الخارجي وتحويل المنافذ';
@@ -667,31 +675,149 @@ Widget _buildNetworkMap() => StreamBuilder<DashboardSnapshot>(
     },
   );
 
-Widget _buildTools() => ListView(
-    padding: const EdgeInsets.fromLTRB(14, 12, 14, 22),
+  Widget _toolGrid(List<Widget> actions) => GridView.count(
+    crossAxisCount: 3,
+    crossAxisSpacing: 10,
+    mainAxisSpacing: 10,
+    childAspectRatio: 0.90,
+    shrinkWrap: true,
+    physics: const NeverScrollableScrollPhysics(),
+    children: actions,
+  );
+
+  Widget _buildTools() => ListView(
+    padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
     children: [
-      const _SectionHeading(title: 'أدوات الشبكة المتقدمة', subtitle: 'كل أداة تفتح وظيفتها الفعلية'),
-      const SizedBox(height: 14),
-      GridView.count(crossAxisCount: 3, crossAxisSpacing: 10, mainAxisSpacing: 10, childAspectRatio: 0.94, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(), children: [
-        _NovaQuickAction(icon: Icons.flash_on_rounded, title: 'Torch', subtitle: 'مراقبة مباشرة', color: const Color(0xFF36F2D0), onTap: () => _selectSection(_DashboardSection.liveTorch)),
-        _NovaQuickAction(icon: Icons.route_rounded, title: 'Ping / Speed', subtitle: 'اختبار الاتصال', color: _accent, onTap: () => _selectSection(_DashboardSection.bandwidthTest)),
-        _NovaQuickAction(icon: Icons.hub_rounded, title: 'الجيران', subtitle: 'تتبع الأجهزة', color: const Color(0xFFB77AFF), onTap: () => _selectSection(_DashboardSection.neighbors)),
-        _NovaQuickAction(icon: Icons.security_rounded, title: 'Firewall', subtitle: 'الجدار الناري', color: const Color(0xFF4DABFF), onTap: () => _selectSection(_DashboardSection.firewall)),
-        _NovaQuickAction(icon: Icons.wifi_tethering_rounded, title: 'Hotspot', subtitle: 'إدارة الهوتسبوت', color: const Color(0xFF37E5C0), onTap: () => _selectSection(_DashboardSection.hotspot)),
-        _NovaQuickAction(icon: Icons.people_alt_rounded, title: 'PPPoE', subtitle: 'إدارة المشتركين', color: const Color(0xFF5AC8FF), onTap: () => _selectSection(_DashboardSection.pppoe)),
-        _NovaQuickAction(icon: Icons.dns_rounded, title: 'IP / DNS', subtitle: 'إدارة العناوين', color: const Color(0xFFB77AFF), onTap: () => _selectSection(_DashboardSection.ipArpDns)),
-        _NovaQuickAction(icon: Icons.queue_rounded, title: 'Queues', subtitle: 'إدارة الطوابير', color: const Color(0xFFFFB45E), onTap: () => _selectSection(_DashboardSection.queues)),
-        _NovaQuickAction(icon: Icons.devices_rounded, title: 'DHCP', subtitle: 'خدمات DHCP', color: const Color(0xFF55B8FF), onTap: () => _selectSection(_DashboardSection.dhcpBinding)),
-        _NovaQuickAction(icon: Icons.lan_rounded, title: 'Interfaces', subtitle: 'المنافذ والربط', color: const Color(0xFF42E6C0), onTap: () => _selectSection(_DashboardSection.interfaces)),
-        _NovaQuickAction(icon: Icons.monitor_heart_rounded, title: 'WAN Watch', subtitle: 'مراقبة WAN', color: const Color(0xFFFF8EAC), onTap: () => _selectSection(_DashboardSection.netwatch)),
-        _NovaQuickAction(icon: Icons.settings_suggest_rounded, title: 'System', subtitle: 'النظام والصيانة', color: const Color(0xFFFFC46B), onTap: () => _selectSection(_DashboardSection.system)),
+      const _SectionHeading(
+        title: 'أدوات الشبكة',
+        subtitle: 'تشخيص ومراقبة وإدارة مباشرة من الراوتر',
+      ),
+      const SizedBox(height: 15),
+      const _SectionHeading(
+        title: 'التشخيص المباشر',
+        subtitle: 'افحص الاتصال، وتتبع الطريق، وراقب حركة المرور',
+      ),
+      const SizedBox(height: 9),
+      _toolGrid([
+        _NovaQuickAction(
+          icon: Icons.flash_on_rounded,
+          title: 'Torch',
+          subtitle: 'حركة مباشرة',
+          color: const Color(0xFF36F2D0),
+          onTap: () => _selectSection(_DashboardSection.liveTorch),
+        ),
+        _NovaQuickAction(
+          icon: Icons.network_ping_rounded,
+          title: 'Ping / Speed',
+          subtitle: 'اختبار الاتصال',
+          color: _accent,
+          onTap: () => _selectSection(_DashboardSection.bandwidthTest),
+        ),
+        _NovaQuickAction(
+          icon: Icons.route_rounded,
+          title: 'Traceroute',
+          subtitle: 'تتبّع المسار',
+          color: const Color(0xFFB77AFF),
+          onTap: () => _selectSection(_DashboardSection.traceroute),
+        ),
+      ]),
+      const SizedBox(height: 18),
+      const _SectionHeading(
+        title: 'المشتركون والخدمات',
+        subtitle: 'إدارة الجلسات والسرعات والخدمات',
+      ),
+      const SizedBox(height: 9),
+      _toolGrid([
+        _NovaQuickAction(
+          icon: Icons.wifi_tethering_rounded,
+          title: 'Hotspot',
+          subtitle: 'إدارة الهوتسبوت',
+          color: const Color(0xFF37E5C0),
+          onTap: () => _selectSection(_DashboardSection.hotspot),
+        ),
+        _NovaQuickAction(
+          icon: Icons.people_alt_rounded,
+          title: 'PPPoE',
+          subtitle: 'إدارة المشتركين',
+          color: const Color(0xFF5AC8FF),
+          onTap: () => _selectSection(_DashboardSection.pppoe),
+        ),
+        _NovaQuickAction(
+          icon: Icons.queue_rounded,
+          title: 'Queues',
+          subtitle: 'الطوابير والسرعات',
+          color: const Color(0xFFFFB45E),
+          onTap: () => _selectSection(_DashboardSection.queues),
+        ),
+      ]),
+      const SizedBox(height: 18),
+      const _SectionHeading(
+        title: 'إعدادات الشبكة',
+        subtitle: 'الجدار الناري والعناوين والواجهات والروابط',
+      ),
+      const SizedBox(height: 9),
+      _toolGrid([
+        _NovaQuickAction(
+          icon: Icons.security_rounded,
+          title: 'Firewall',
+          subtitle: 'الجدار الناري',
+          color: const Color(0xFF4DABFF),
+          onTap: () => _selectSection(_DashboardSection.firewall),
+        ),
+        _NovaQuickAction(
+          icon: Icons.dns_rounded,
+          title: 'IP / DNS',
+          subtitle: 'إدارة العناوين',
+          color: const Color(0xFFB77AFF),
+          onTap: () => _selectSection(_DashboardSection.ipArpDns),
+        ),
+        _NovaQuickAction(
+          icon: Icons.devices_rounded,
+          title: 'DHCP',
+          subtitle: 'ربط الأجهزة',
+          color: const Color(0xFF55B8FF),
+          onTap: () => _selectSection(_DashboardSection.dhcpBinding),
+        ),
+        _NovaQuickAction(
+          icon: Icons.lan_rounded,
+          title: 'Interfaces',
+          subtitle: 'المنافذ وVLAN',
+          color: const Color(0xFF42E6C0),
+          onTap: () => _selectSection(_DashboardSection.interfaces),
+        ),
+        _NovaQuickAction(
+          icon: Icons.hub_rounded,
+          title: 'Neighbors',
+          subtitle: 'الأجهزة المجاورة',
+          color: const Color(0xFFB77AFF),
+          onTap: () => _selectSection(_DashboardSection.neighbors),
+        ),
+        _NovaQuickAction(
+          icon: Icons.monitor_heart_rounded,
+          title: 'WAN Watch',
+          subtitle: 'مراقبة الخطوط',
+          color: const Color(0xFFFF8EAC),
+          onTap: () => _selectSection(_DashboardSection.netwatch),
+        ),
+        _NovaQuickAction(
+          icon: Icons.settings_suggest_rounded,
+          title: 'System',
+          subtitle: 'النظام والصيانة',
+          color: const Color(0xFFFFC46B),
+          onTap: () => _selectSection(_DashboardSection.system),
+        ),
       ]),
       const SizedBox(height: 16),
-      _NetworkMapAction(icon: Icons.settings_rounded, title: 'إعدادات النظام والتطبيق', subtitle: 'الاتصال والأمان والنسخ الاحتياطي', onTap: () => _selectSection(_DashboardSection.appSettings)),
+      _NetworkMapAction(
+        icon: Icons.settings_rounded,
+        title: 'إعدادات النظام والتطبيق',
+        subtitle: 'الاتصال والأمان والنسخ الاحتياطي',
+        onTap: () => _selectSection(_DashboardSection.appSettings),
+      ),
     ],
   );
 
-  Widget _buildFirewallHub() => ListView(
+Widget _buildFirewallHub() => ListView(
     padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
     children: [
       const _SectionHeading(
@@ -1146,19 +1272,19 @@ class _NovaQuickAction extends StatelessWidget {
           )),
           Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
             Container(
-              width: 43, height: 43,
+              width: 48, height: 48,
               decoration: BoxDecoration(
                 color: color.withOpacity(0.11),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: color.withOpacity(0.25)),
                 boxShadow: [BoxShadow(color: color.withOpacity(0.10), blurRadius: 12)],
               ),
-              child: Icon(icon, color: color, size: 22),
+              child: Icon(icon, color: color, size: 25),
             ),
             const SizedBox(height: 8),
             Text(title, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Color(0xFFE5F0FC), fontSize: 9, fontWeight: FontWeight.w800)),
-            if (subtitle.isNotEmpty) ...[const SizedBox(height: 2), Text(subtitle, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF9DB8D8), fontSize: 7, fontWeight: FontWeight.w600))],
+              style: const TextStyle(color: Color(0xFFE5F0FC), fontSize: 10, fontWeight: FontWeight.w800)),
+            if (subtitle.isNotEmpty) ...[const SizedBox(height: 2), Text(subtitle, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF9DB8D8), fontSize: 8, fontWeight: FontWeight.w600))],
           ])),
         ]),
       ),
