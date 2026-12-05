@@ -214,7 +214,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         _interfaces = interfaces;
         _wirelessInterfaces = wirelessNames;
         _bridgeInterfaces = bridgeNames;
-        _onlinePppoeCount = topology[0]?.length;
+        _onlinePppoeCount = topology[0] == null ? null : topology[0]!.where((row) => (row['service'] ?? '').toLowerCase() == 'pppoe').length;
         _onlineHotspotCount = topology[1]?.length;
         _selectedInterface = selected;
         _loadingInterfaces = false;
