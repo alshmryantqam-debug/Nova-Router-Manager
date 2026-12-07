@@ -90,7 +90,7 @@ jobs:
           app = re.search(r'<application\b[^>]*>', s); tag = app.group(0)
           if re.search(r'\bandroid:label\s*=', tag): tag = re.sub(r'\bandroid:label\s*=\s*["\'][^"\']*["\']', 'android:label="نوڨا (Nova)"', tag)
           else: tag = tag[:-1] + ' android:label="نوڨا (Nova)">'
-          if re.search(r'\bandroid:usesCleartextTraffic\s*=', tag): tag = re.sub(r'\bandroid:usesCleartextTraffic\s*=\s*["\'][^"\']*["\']', 'android:usesCleartextTraffic="true"', tag)
+          if re.search(r'\bandroid:usesCleartextTraffic\s*=', tag): tag = re.sub(r'\bandroid:usesCleartextTraffic\s*=\s*["\'][^"\']*["\']', 'android:usesCleartextTraffic="false"', tag)
           else: tag = tag[:-1] + ' android:usesCleartextTraffic="true">'
           s = s[:app.start()] + tag + s[app.end():]; manifest.write_text(s, encoding="utf-8")
           for p in Path("android/app/src/main/res").rglob("*.xml"):
