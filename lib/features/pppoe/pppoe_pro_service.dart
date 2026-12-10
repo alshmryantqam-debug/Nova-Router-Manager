@@ -160,16 +160,6 @@ class PppoeProService {
     return rows.map((row) => row['name'] ?? '').where((name) => name.isNotEmpty).toSet().toList()..sort();
   }
 
-  Future<Map<String, String>?> _readSecret(String name) async {
-    final rows = await client.command('/ppp/secret/print', args: const {
-      '.proplist': '.id,name,profile,disabled,comment,caller-id,service',
-    });
-    for (final row in rows) {
-      if (row['name'] == name) return row;
-    }
-    return null;
-  }
-
   Future<void> createSubscriber({
     required String name,
     required String password,
@@ -260,6 +250,9 @@ class PppoeProService {
 ).hasMatch(cleanName) || password.isEmpty) {
       throw ArgumentError('اسم المستخدم غير صالح أو كلمة المرور فارغة.');
     }
+    if (!const <String>{'pppoe', 'any', 'async', 'l2tp', 'pptp', 'ovpn', 'sstp'}.contains(serviceType)) {
+      throw ArgumentError('نوع خدمة PPP غير مدعوم.');
+    }
     if (await _readSecret(cleanName) != null) {
       throw StateError('اسم المستخدم موجود مسبقًا على الراوتر.');
     }
@@ -272,8 +265,12 @@ class PppoeProService {
       if (comment.trim().isNotEmpty) 'comment': comment.trim(),
     });
     final saved = await _readSecret(cleanName);
-    if (saved == null || saved['profile'] != profile || saved['service'] != serviceType) {
-      throw StateError('تعذر التحقق من الحساب بعد إنشائه على الراوتر.');
+    if (saved == null ||
+        saved['profile'] != profile ||
+        saved['service'] != serviceType ||
+        saved['caller-id'] != callerId.trim() ||
+        saved['comment'] != comment.trim()) {
+      throw StateError('أُرسل أمر الإنشاء لكن تعذر تأكيد جميع بيانات الحساب بقراءة جديدة من الراوتر.');
     }
   }
 
@@ -291,32 +288,38 @@ class PppoeProService {
     if (comment != null) args['comment'] = comment.trim();
     await client.command('/ppp/secret/set', args: args);
     final saved = await _readSecret(subscriber.name);
-    if (saved == null || saved['profile'] != profile ||
-        (callerId != null && (saved['caller-id'] ?? '') != callerId.trim()) ||
-        (comment != null && (saved['comment'] ?? '') != comment.trim())) {
-      throw StateError('لم تتطابق بيانات الحساب بعد إعادة القراءة من الراوتر.');
+    if (saved == null ||
+        saved['profile'] != profile ||
+        (callerId != null && saved['caller-id'] != callerId.trim()) ||
+        (comment != null && saved['comment'] != comment.trim())) {
+      throw StateError('تعذر التحقق من تعديل حساب PPPoE بعد إعادة قراءته من الراوتر.');
     }
   }
 
-  Future<void> setSubscriberEnabled(PppoeSubscriber subscriber, {required bool enabled}) async {
+  Future<void> setSubscriberEnabled(
+    PppoeSubscriber subscriber, {
+    required bool enabled,
+  }) async {
     _requireId(subscriber.id);
-    await client.command('/ppp/secret/set', args: {
-      '.id': subscriber.id,
-      'disabled': enabled ? 'false' : 'true',
-    });
+    await client.verifiedCommand(
+      enabled ? '/ppp/secret/enable' : '/ppp/secret/disable',
+      args: {'.id': subscriber.id},
+    );
     final saved = await _readSecret(subscriber.name);
-    if (saved == null || (saved['disabled'] == 'true') != !enabled) {
-      throw StateError('تعذر التحقق من حالة الحساب بعد التعديل.');
+    if (saved == null || saved['disabled'] != (enabled ? 'false' : 'true')) {
+      throw StateError('تعذر تأكيد حالة الحساب بعد إعادة قراءته من الراوتر.');
     }
   }
 
   Future<void> deleteSubscriber(PppoeSubscriber subscriber) async {
     _requireId(subscriber.id);
-    await client.command('/ppp/secret/remove', args: {'.id': subscriber.id});
-    if (await _readSecret(subscriber.name) != null) {
-      throw StateError('ما زال الحساب موجودًا بعد أمر الحذف.');
+    await client.verifiedCommand('/ppp/secret/remove', args: {'.id': subscriber.id});
+    final saved = await _readSecret(subscriber.name);
+    if (saved != null) {
+      throw StateError('أُرسل أمر الحذف لكن الحساب ما زال ظاهرًا عند إعادة القراءة من الراوتر.');
     }
   }
+
   Future<void> changeProfile(PppoeSubscriber subscriber, String profile) async {
     _requireId(subscriber.id);
     await client.verifiedCommand('/ppp/secret/set', args: {'.id': subscriber.id, 'profile': profile});
