@@ -160,6 +160,157 @@ class PppoeProService {
     return rows.map((row) => row['name'] ?? '').where((name) => name.isNotEmpty).toSet().toList()..sort();
   }
 
+  /// Creates a real PPPoE secret on RouterOS and confirms it by reading /ppp/secret.
+  Future<void> createSubscriber({
+    required String name,
+    required String password,
+    required String profile,
+    String serviceType = 'pppoe',
+    String callerId = '',
+    String comment = '',
+  }) async {
+    final cleanName = name.trim();
+    if (cleanName.isEmpty || password.isEmpty) {
+      throw ArgumentError('اسم المستخدم وكلمة المرور مطلوبان.');
+    }
+    if (!RegExp(r'^[A-Za-z0-9_.@-]{1,64}
+    _requireId(subscriber.id);
+    await client.verifiedCommand('/ppp/secret/set', args: {'.id': subscriber.id, 'profile': profile});
+  }
+
+  Future<void> lockToCurrentDevice(PppoeSubscriber subscriber) async {
+    _requireId(subscriber.id);
+    if (!subscriber.online || subscriber.activeId.isEmpty || subscriber.callerId.trim().isEmpty) {
+      throw StateError('المشترك غير متصل أو لم يُرجع الراوتر Caller-ID صالحًا.');
+    }
+    await client.verifiedCommand('/ppp/secret/set', args: {
+      '.id': subscriber.id,
+      'caller-id': subscriber.callerId.trim(),
+    });
+  }
+
+  Future<void> resetCallerId(PppoeSubscriber subscriber) async {
+    _requireId(subscriber.id);
+    await client.verifiedCommand('/ppp/secret/set', args: {'.id': subscriber.id, 'caller-id': ''});
+  }
+
+  /// Updates the dynamic queue's max-limit without removing the PPP session.
+  /// RouterOS max-limit order is upload/download, in bits per second.
+  Future<void> setLiveSpeed(
+    PppoeSubscriber subscriber, {
+    required double uploadMbps,
+    required double downloadMbps,
+  }) async {
+    if (!subscriber.online || subscriber.queueId.isEmpty) {
+      throw StateError('لا يوجد طابور ديناميكي للمشترك المتصل؛ لم يتم فصل الجلسة أو تغييرها.');
+    }
+    if (uploadMbps <= 0 || downloadMbps <= 0 || uploadMbps > 10000 || downloadMbps > 10000) {
+      throw ArgumentError('أدخل سرعة أكبر من صفر ولا تتجاوز 10000 Mbps.');
+    }
+    await client.verifiedCommand('/queue/simple/set', args: {
+      '.id': subscriber.queueId,
+      'max-limit': '${_limit(uploadMbps)}/${_limit(downloadMbps)}',
+    });
+  }
+
+  String _limit(double mbps) => mbps == mbps.roundToDouble()
+      ? '${mbps.toInt()}M'
+      : '${mbps.toStringAsFixed(2)}M';
+
+  Future<void> disconnect(PppoeSubscriber subscriber) async {
+    if (subscriber.activeId.isEmpty) throw StateError('المشترك غير متصل حاليًا.');
+    await client.verifiedCommand('/ppp/active/remove', args: {'.id': subscriber.activeId});
+  }
+
+  Future<List<Map<String, String>>> ping(String address) async {
+    if (address.trim().isEmpty) throw StateError('لا يوجد IP حالي للمشترك.');
+    return client.command('/ping', args: {'address': address.trim(), 'count': '4', 'interval': '300ms'});
+  }
+
+  Future<void> renewOneMonth(PppoeSubscriber subscriber) async {
+    _requireId(subscriber.id);
+    final now = DateTime.now();
+    final current = subscriber.expiry;
+    final base = current != null && !current.isBefore(DateTime(now.year, now.month, now.day))
+        ? current
+        : now;
+    final firstOfNextMonth = DateTime(base.year, base.month + 1, 1);
+    final lastDayOfNextMonth = DateTime(firstOfNextMonth.year, firstOfNextMonth.month + 1, 0).day;
+    final next = DateTime(firstOfNextMonth.year, firstOfNextMonth.month,
+        base.day > lastDayOfNextMonth ? lastDayOfNextMonth : base.day);
+    final date = '${next.year.toString().padLeft(4, '0')}-${next.month.toString().padLeft(2, '0')}-${next.day.toString().padLeft(2, '0')}';
+    final withoutExpiry = subscriber.comment.replaceAll(RegExp(r'(?:^|\s)EXP:\d{4}-\d{2}-\d{2}'), '').trim();
+    final comment = [if (withoutExpiry.isNotEmpty) withoutExpiry, 'EXP:$date'].join(' ');
+    await client.verifiedCommand('/ppp/secret/set', args: {'.id': subscriber.id, 'comment': comment});
+  }
+
+  Future<void> setIsolationProfile(PppoeSubscriber subscriber, String profile) =>
+      changeProfile(subscriber, profile);
+
+  static void _requireId(String id) {
+    if (id.isEmpty) throw StateError('معرّف حساب PPPoE غير متوفر.');
+  }
+}
+).hasMatch(cleanName)) {
+      throw ArgumentError('اسم المستخدم يسمح بالأحرف الإنجليزية والأرقام و . _ @ - فقط.');
+    }
+    if (password.length < 4) throw ArgumentError('كلمة المرور يجب ألا تقل عن 4 أحرف.');
+    if (profile.trim().isEmpty) throw ArgumentError('اختر Profile موجودًا على الراوتر.');
+    if (!const {'pppoe', 'any', 'async', 'l2tp', 'ovpn', 'pptp', 'sstp'}.contains(serviceType)) {
+      throw ArgumentError('نوع خدمة PPP غير صالح.');
+    }
+    final existing = await client.command('/ppp/secret/print', args: {
+      '?name': cleanName,
+      '.proplist': '.id,name',
+    });
+    if (existing.any((row) => row['name'] == cleanName)) {
+      throw StateError('اسم المستخدم موجود مسبقًا على الراوتر.');
+    }
+    await client.verifiedCommand('/ppp/secret/add', args: {
+      'name': cleanName,
+      'password': password,
+      'profile': profile.trim(),
+      'service': serviceType,
+      if (callerId.trim().isNotEmpty) 'caller-id': callerId.trim(),
+      if (comment.trim().isNotEmpty) 'comment': comment.trim(),
+    });
+  }
+
+  /// Updates only supplied fields; an empty password deliberately preserves the current password.
+  Future<void> updateSubscriber(
+    PppoeSubscriber subscriber, {
+    required String profile,
+    String? password,
+    String? callerId,
+    String? comment,
+  }) async {
+    _requireId(subscriber.id);
+    if (profile.trim().isEmpty) throw ArgumentError('اختر Profile موجودًا على الراوتر.');
+    if (password != null && password.isNotEmpty && password.length < 4) {
+      throw ArgumentError('كلمة المرور الجديدة يجب ألا تقل عن 4 أحرف.');
+    }
+    await client.verifiedCommand('/ppp/secret/set', args: {
+      '.id': subscriber.id,
+      'profile': profile.trim(),
+      if (password != null && password.isNotEmpty) 'password': password,
+      if (callerId != null) 'caller-id': callerId.trim(),
+      if (comment != null) 'comment': comment.trim(),
+    });
+  }
+
+  Future<void> setSubscriberEnabled(PppoeSubscriber subscriber, {required bool enabled}) async {
+    _requireId(subscriber.id);
+    await client.verifiedCommand(
+      enabled ? '/ppp/secret/enable' : '/ppp/secret/disable',
+      args: {'.id': subscriber.id},
+    );
+  }
+
+  Future<void> deleteSubscriber(PppoeSubscriber subscriber) async {
+    _requireId(subscriber.id);
+    await client.verifiedCommand('/ppp/secret/remove', args: {'.id': subscriber.id});
+  }
+
   Future<void> changeProfile(PppoeSubscriber subscriber, String profile) async {
     _requireId(subscriber.id);
     await client.verifiedCommand('/ppp/secret/set', args: {'.id': subscriber.id, 'profile': profile});
