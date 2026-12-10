@@ -420,8 +420,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   Widget _buildNovaBottomBar() => Container(
         decoration: BoxDecoration(
-          color: const Color(0xFF070D19),
-          border: Border(top: BorderSide(color: _accent.withOpacity(0.25))),
+          color: Colors.white,
+          border: Border(top: BorderSide(color: const Color(0xFFDCE8E2))),
           boxShadow: [BoxShadow(color: _accent.withOpacity(0.10), blurRadius: 18, offset: const Offset(0, -5))],
         ),
         child: SafeArea(
@@ -596,7 +596,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             _buildHomeTrafficCard(),
             const SizedBox(height: 9),
             Row(children: [
-              const Expanded(child: Text('اتصالات الإنترنت', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w900))),
+              const Expanded(child: Text('اتصالات الإنترنت', style: TextStyle(color: const Color(0xFF174E46), fontSize: 13, fontWeight: FontWeight.w900))),
               TextButton(onPressed: () => _selectSection(_DashboardSection.networkMap), child: const Text('خريطة الشبكة', style: TextStyle(fontSize: 10))),
             ]),
             if (_loadingInterfaces)
