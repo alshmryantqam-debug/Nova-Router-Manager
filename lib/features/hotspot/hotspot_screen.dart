@@ -633,6 +633,57 @@ class _UsersTabState extends State<_UsersTab> {
     finally { if (mounted) setState(() => _working = false); }
   }
 
+  Future<void> _editVoucher(HotspotProUser user) async {
+    final password = TextEditingController();
+    final time = TextEditingController(text: user.limitUptime);
+    final quota = TextEditingController(text: user.limitBytesTotal == 0
+        ? '0'
+        : (user.limitBytesTotal / (1024 * 1024 * 1024)).toStringAsFixed(2));
+    final comment = TextEditingController(text: user.comment);
+    final form = GlobalKey<FormState>();
+    var profile = user.profile;
+    final result = await showDialog<Map<String, String>>(context: context, builder: (ctx) =>
+      StatefulBuilder(builder: (ctx, setDialogState) => AlertDialog(
+        backgroundColor: _hsPanel,
+        title: Text('تعديل الكرت · ${user.name}'),
+        content: SizedBox(width: 440, child: Form(key: form, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          DropdownButtonFormField<String>(
+            value: _profiles.any((p) => p.name == profile) ? profile : null,
+            isExpanded: true,
+            decoration: _decoration(hint: 'الباقة'),
+            items: _profiles.map((p) => DropdownMenuItem(value: p.name, child: Text(p.name))).toList(),
+            onChanged: (v) { if (v != null) setDialogState(() => profile = v); },
+            validator: (v) => v == null ? 'اختر باقة' : null,
+          ),
+          const SizedBox(height: 8),
+          TextFormField(controller: password, obscureText: true, decoration: _decoration(hint: 'كلمة مرور جديدة (اختياري)')),
+          const SizedBox(height: 8),
+          TextFormField(controller: time, decoration: _decoration(hint: 'حد الوقت مثل 1d12h (فارغ بلا حد)')),
+          const SizedBox(height: 8),
+          TextFormField(controller: quota, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: _decoration(hint: 'حد البيانات بالجيجابايت (0 بلا حد)'), validator: (v) {
+            final n = double.tryParse((v ?? '').trim());
+            return n == null || n < 0 || n > 100000 ? 'أدخل قيمة من 0 إلى 100000' : null;
+          }),
+          const SizedBox(height: 8),
+          TextFormField(controller: comment, decoration: _decoration(hint: 'الملاحظات')),
+        ]))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
+          FilledButton(onPressed: () {
+            if (!(form.currentState?.validate() ?? false)) return;
+            Navigator.pop(ctx, {'profile': profile, 'password': password.text, 'time': time.text.trim(),
+              'quota': quota.text.trim(), 'comment': comment.text});
+          }, child: const Text('حفظ')),
+        ],
+      )));
+    password.dispose(); time.dispose(); quota.dispose(); comment.dispose();
+    if (result == null || !mounted) return;
+    final bytes = ((double.parse(result['quota']!) * 1024 * 1024 * 1024).round());
+    await _run('تم تعديل الكرت والتحقق من الراوتر', () => _pro.updateUser(
+      user, profile: result['profile']!, limitUptime: result['time']!,
+      limitBytesTotal: bytes, comment: result['comment']!, password: result['password']));
+  }
+
   Future<void> _topUp(HotspotProUser user) async {
     final time = TextEditingController(text: '1h');
     final gb = TextEditingController(text: '1');
@@ -718,6 +769,8 @@ class _UsersTabState extends State<_UsersTab> {
             Text('استهلاك: ${_formatBytes(u.consumedBytes)} / ${u.limitBytesTotal == 0 ? 'بلا حد' : _formatBytes(u.limitBytesTotal)} · MAC: ${u.macAddress.isEmpty ? 'غير محدد' : u.macAddress}', style: const TextStyle(color: _hsBlue, fontSize: 10)),
             if (u.comment.isNotEmpty) Text(u.comment, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _hsMuted, fontSize: 9)),
             const SizedBox(height: 6), Wrap(spacing: 5, runSpacing: 2, children: [
+              TextButton.icon(onPressed: _working ? null : () => _editVoucher(u), icon: const Icon(Icons.edit_outlined, size: 16), label: const Text('تعديل')),
+              TextButton.icon(onPressed: _working ? null : () => _run(u.disabled ? 'تم تفعيل الكرت' : 'تم تعطيل الكرت', () => _pro.setUserEnabled(u, enabled: u.disabled)), icon: Icon(u.disabled ? Icons.check_circle_outline : Icons.block, size: 16), label: Text(u.disabled ? 'تفعيل' : 'تعطيل')),
               TextButton.icon(onPressed: _working ? null : () => _run('تم تصفير MAC والجلسات', () => _pro.resetMac(u.id, u.name)), icon: const Icon(Icons.restart_alt, size: 16), label: const Text('تصفير MAC')),
               TextButton.icon(onPressed: _working ? null : () => _run('تم تصفير العدادات', () => _pro.resetCounters(u.id)), icon: const Icon(Icons.exposure_zero, size: 16), label: const Text('تصفير العدادات')),
               TextButton.icon(onPressed: _working ? null : () => _topUp(u), icon: const Icon(Icons.add_circle_outline, size: 16), label: const Text('تزويد وقت/جيجات')),
