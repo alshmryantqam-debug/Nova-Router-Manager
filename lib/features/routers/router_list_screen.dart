@@ -11,12 +11,12 @@ import '../../core/providers/router_providers.dart';
 import '../../core/storage/router_storage_service.dart';
 import '../settings/app_settings_screen.dart';
 
-const Color _bg = Color(0xFF030713);
-const Color _panel = Color(0xFF0A1426);
-const Color _muted = Color(0xFF8D9AB0);
-const Color _accent = Color(0xFF18D9FF);
-const Color _green = Color(0xFF43D9A3);
-const Color _red = Color(0xFFFF657A);
+const Color _bg = Color(0xFFF1F7F4);
+const Color _panel = Color(0xFFFFFFFF);
+const Color _muted = Color(0xFF71857D);
+const Color _accent = Color(0xFF087F73);
+const Color _green = Color(0xFF239B68);
+const Color _red = Color(0xFFD94B55);
 
 class RouterListScreen extends ConsumerStatefulWidget {
   const RouterListScreen({super.key});
@@ -204,7 +204,7 @@ class _RouterListScreenState extends ConsumerState<RouterListScreen> {
     return Scaffold(
       backgroundColor: _bg,
       appBar: AppBar(
-        backgroundColor: _bg,
+        backgroundColor: _accent,
         foregroundColor: Colors.white,
         elevation: 0,
         titleSpacing: 20,
@@ -214,7 +214,7 @@ class _RouterListScreenState extends ConsumerState<RouterListScreen> {
             height: 42,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(14),
-              gradient: const LinearGradient(colors: [Color(0xFF12DFFF), Color(0xFF466BFF), Color(0xFF9B5CFF)]),
+              gradient: const LinearGradient(colors: [Color(0xFF2AA99A), Color(0xFF087F73), Color(0xFF075D56)]),
               boxShadow: [BoxShadow(color: _accent.withOpacity(0.28), blurRadius: 16)],
             ),
             child: const Icon(Icons.hub_rounded, color: Color(0xFF03101C), size: 24),
