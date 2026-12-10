@@ -42,7 +42,7 @@ class NovaRouterManagerApp extends StatelessWidget {
       dividerColor: const Color(0xFFDCE8E2),
       fontFamily: 'sans-serif',
       fontFamilyFallback: const <String>['Noto Sans Arabic', 'Noto Naskh Arabic', 'sans-serif'],
-      textTheme: ThemeData.dark().textTheme.apply(
+      textTheme: ThemeData.light().textTheme.apply(
         bodyColor: const Color(0xFF31534D),
         displayColor: const Color(0xFF174E46),
         fontFamily: 'sans-serif',
@@ -67,7 +67,7 @@ class NovaRouterManagerApp extends StatelessWidget {
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(13),
-          borderSide: const BorderSide(color: Color(0xFF233747)),
+          borderSide: const BorderSide(color: Color(0xFFD5E3DC)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(13),
@@ -86,10 +86,10 @@ class NovaRouterManagerApp extends StatelessWidget {
       ),
       progressIndicatorTheme: const ProgressIndicatorThemeData(
         color: _accent,
-        linearTrackColor: Color(0xFF1A3150),
+        linearTrackColor: Color(0xFFDCE8E2),
       ),
       cardTheme: CardThemeData(
-        color: const Color(0xFF0A1426),
+        color: Colors.white,
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: const BorderSide(color: Color(0xFFDCE8E2))),
