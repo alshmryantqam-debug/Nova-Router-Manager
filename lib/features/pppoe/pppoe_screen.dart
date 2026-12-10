@@ -241,6 +241,105 @@ class _PppoeWorkspaceState extends State<PppoeWorkspace> {
     }
   }
 
+  Future<void> _editSubscriber({PppoeSubscriber? subscriber}) async {
+    final name = TextEditingController(text: subscriber?.name ?? '');
+    final password = TextEditingController();
+    final callerId = TextEditingController(text: subscriber?.callerId ?? '');
+    final comment = TextEditingController(text: subscriber?.comment ?? '');
+    final formKey = GlobalKey<FormState>();
+    var profile = subscriber?.profile ?? (_profiles.isNotEmpty ? _profiles.first : 'default');
+    var serviceType = 'pppoe';
+    final result = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          backgroundColor: _ppPanel,
+          title: Text(subscriber == null ? 'إضافة مشترك PPPoE' : 'تعديل ${subscriber.name}',
+              style: const TextStyle(color: Colors.white)),
+          content: SizedBox(
+            width: 440,
+            child: Form(
+              key: formKey,
+              child: SingleChildScrollView(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  TextFormField(controller: name, enabled: subscriber == null, textDirection: TextDirection.ltr,
+                    decoration: const InputDecoration(labelText: 'اسم المستخدم'),
+                    validator: (v) => (v == null || v.trim().isEmpty) ? 'اسم المستخدم مطلوب' : null),
+                  const SizedBox(height: 8),
+                  TextFormField(controller: password, obscureText: true, textDirection: TextDirection.ltr,
+                    decoration: InputDecoration(labelText: subscriber == null ? 'كلمة المرور' : 'كلمة مرور جديدة (اختياري)'),
+                    validator: (v) => subscriber == null && (v == null || v.isEmpty) ? 'كلمة المرور مطلوبة' : null),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    value: _profiles.contains(profile) ? profile : (_profiles.isNotEmpty ? _profiles.first : null),
+                    isExpanded: true, decoration: const InputDecoration(labelText: 'Profile / الباقة'),
+                    items: _profiles.map((p) => DropdownMenuItem(value: p, child: Text(p))).toList(),
+                    onChanged: (v) { if (v != null) setDialogState(() => profile = v); },
+                    validator: (v) => v == null ? 'لا توجد باقة؛ أنشئ Profile على الراوتر أولًا' : null),
+                  if (subscriber == null) ...[
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<String>(
+                      value: serviceType, decoration: const InputDecoration(labelText: 'نوع الخدمة'),
+                      items: const [DropdownMenuItem(value: 'pppoe', child: Text('PPPoE')), DropdownMenuItem(value: 'any', child: Text('Any'))],
+                      onChanged: (v) { if (v != null) setDialogState(() => serviceType = v); }),
+                  ],
+                  const SizedBox(height: 8),
+                  TextFormField(controller: callerId, textDirection: TextDirection.ltr,
+                    decoration: const InputDecoration(labelText: 'Caller-ID / MAC (اختياري)')),
+                  const SizedBox(height: 8),
+                  TextFormField(controller: comment, decoration: const InputDecoration(labelText: 'ملاحظات / EXP:YYYY-MM-DD')),
+                ]),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
+            FilledButton(onPressed: () {
+              if (!(formKey.currentState?.validate() ?? false)) return;
+              Navigator.pop(dialogContext, {'name': name.text.trim(), 'password': password.text,
+                'profile': profile, 'service': serviceType, 'callerId': callerId.text.trim(), 'comment': comment.text.trim()});
+            }, child: Text(subscriber == null ? 'إنشاء الحساب' : 'حفظ التعديلات')),
+          ],
+        ),
+      ),
+    );
+    name.dispose(); password.dispose(); callerId.dispose(); comment.dispose();
+    if (result == null || !mounted) return;
+    if (subscriber == null) {
+      try {
+        await _service.createSubscriber(name: result['name']!, password: result['password']!,
+          profile: result['profile']!, serviceType: result['service']!,
+          callerId: result['callerId']!, comment: result['comment']!);
+        if (mounted) _message('تم إنشاء حساب PPPoE والتحقق منه من الراوتر.');
+        await _load(silent: true);
+      } catch (error) {
+        if (mounted) _message('فشل إنشاء الحساب: ${_friendly(error)}', isError: true);
+      }
+    } else {
+      await _perform(subscriber, 'تم تحديث بيانات المشترك والتحقق منها', () => _service.updateSubscriber(
+        subscriber, profile: result['profile']!, password: result['password'],
+        callerId: result['callerId'], comment: result['comment']));
+    }
+  }
+
+  Future<void> _deleteSubscriber(PppoeSubscriber subscriber) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: _ppPanel,
+        title: const Text('حذف حساب PPPoE؟', style: TextStyle(color: Colors.white)),
+        content: Text('سيتم حذف حساب ${subscriber.name} من الراوتر نهائيًا. لا يمكن التراجع عن ذلك.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
+          FilledButton(style: FilledButton.styleFrom(backgroundColor: _ppRed),
+            onPressed: () => Navigator.pop(dialogContext, true), child: const Text('حذف الحساب')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await _perform(subscriber, 'تم حذف الحساب والتحقق من اختفائه من الراوتر', () => _service.deleteSubscriber(subscriber));
+  }
+
   Future<void> _openSubscriber(PppoeSubscriber s) async {
     await showModalBottomSheet<void>(
       context: context,
@@ -282,6 +381,9 @@ class _PppoeWorkspaceState extends State<PppoeWorkspace> {
               _detailLine('سبب الانقطاع', s.lastDisconnectReason.isEmpty ? '—' : s.lastDisconnectReason),
               if (busy) const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator(color: _ppAccent)),
               const SizedBox(height: 12),
+              action('تعديل بيانات الحساب', Icons.edit_rounded, () { Navigator.pop(sheetContext); unawaited(_editSubscriber(subscriber: s)); }),
+              action(s.disabled ? 'إعادة تفعيل الحساب' : 'تعطيل الحساب', s.disabled ? Icons.check_circle_outline : Icons.block_rounded, () { Navigator.pop(sheetContext); unawaited(_perform(s, s.disabled ? 'تم تفعيل الحساب' : 'تم تعطيل الحساب', () => _service.setSubscriberEnabled(s, enabled: s.disabled))); }, color: s.disabled ? _ppGreen : _ppRed),
+              action('حذف حساب PPPoE', Icons.delete_forever_rounded, () { Navigator.pop(sheetContext); unawaited(_deleteSubscriber(s)); }, color: _ppRed),
               action('تغيير الباقة', Icons.layers_rounded, () { Navigator.pop(sheetContext); unawaited(_changeProfile(s)); }),
               action('تعديل السرعة اللحظية دون فصل', Icons.speed_rounded, () { Navigator.pop(sheetContext); unawaited(_speedDialog(s)); }),
               action(s.macLocked ? 'إعادة قفل Caller-ID الحالي' : 'قفل على الجهاز الحالي', Icons.lock_rounded, s.online && s.callerId.isNotEmpty ? () { Navigator.pop(sheetContext); unawaited(_perform(s, 'تم قفل الحساب على Caller-ID الحالي', () => _service.lockToCurrentDevice(s))); } : null, color: _ppGreen),
@@ -334,7 +436,10 @@ class _PppoeWorkspaceState extends State<PppoeWorkspace> {
             title: 'إدارة البرودباند',
             subtitle: 'حسابات PPPoE والجلسات والسرعات والحالة الفعلية',
             icon: Icons.people_alt_rounded,
-            trailing: IconButton(onPressed: _load, icon: const Icon(Icons.refresh_rounded, color: novaCyberCyan), tooltip: 'تحديث'),
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              IconButton(onPressed: _load, icon: const Icon(Icons.refresh_rounded, color: novaCyberCyan), tooltip: 'تحديث'),
+              IconButton(onPressed: _profiles.isEmpty ? null : () => _editSubscriber(), icon: const Icon(Icons.person_add_alt_1_rounded, color: _ppGreen), tooltip: 'إضافة مشترك'),
+            ]),
           ),
           const SizedBox(height: 12),
           Row(children: [
