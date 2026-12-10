@@ -37,13 +37,13 @@ import '../automation/telegram_alerts_screen.dart';
 import '../firewall_advanced/nat_address_list_screen.dart';
 import '../firewall_advanced/pcc_wizard_screen.dart';
 
-const Color _bg = Color(0xFF080B12);
-const Color _panel = Color(0xFF111722);
-const Color _muted = Color(0xFF8D9AB0);
-const Color _accent = Color(0xFF35D7F2);
-const Color _rxColor = Color(0xFF43D9A3);
-const Color _txColor = Color(0xFF67B7FF);
-const Color _danger = Color(0xFFFF657A);
+const Color _bg = Color(0xFFF1F7F4);
+const Color _panel = Color(0xFFFFFFFF);
+const Color _muted = Color(0xFF71857D);
+const Color _accent = Color(0xFF087F73);
+const Color _rxColor = Color(0xFF239B68);
+const Color _txColor = Color(0xFF3478B8);
+const Color _danger = Color(0xFFD94B55);
 
 enum _DashboardSection { home, subscribers, networkMap, tools, monitoring, appSettings, hotspot, pppoe, queues, firewall, neighbors, dhcpBinding, system, interfaces, liveTorch, apiTerminal, netwatch, hotspotSales, ipArpDns, natAddressLists, pccWizard, bandwidthTest, traceroute, remoteAccess, cgnatBypass, externalSecurity, wirelessTowers, rawQosWizard, telegramAlerts, hotspotTemplateInstaller }
 
@@ -326,7 +326,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       backgroundColor: _bg,
       drawer: _buildDrawer(activeRouter),
       appBar: AppBar(
-        backgroundColor: _bg,
+        backgroundColor: _accent,
         foregroundColor: Colors.white,
         elevation: 0,
         centerTitle: true,
@@ -624,7 +624,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     return Container(
       padding: const EdgeInsets.fromLTRB(13, 10, 13, 3),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: [Color(0xFF10284C), Color(0xFF07132B), Color(0xFF050B1B)]),
+        gradient: const LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: [Color(0xFF087F73), Color(0xFF086D63), Color(0xFF075D56)]),
         borderRadius: BorderRadius.circular(19),
         border: Border.all(color: const Color(0xFF168BFF).withOpacity(.65)),
         boxShadow: [BoxShadow(color: const Color(0xFF0077FF).withOpacity(.18), blurRadius: 18), BoxShadow(color: const Color(0xFFB026FF).withOpacity(.08), blurRadius: 20, offset: const Offset(-5, 8))],
@@ -679,7 +679,7 @@ Widget _buildNetworkMap() => StreamBuilder<DashboardSnapshot>(
       final hotspotLabel = _onlineHotspotCount == null ? 'Hotspot —' : 'Hotspot ' + _onlineHotspotCount.toString();
       return ListView(padding: const EdgeInsets.fromLTRB(13, 8, 13, 20), children: [
         Row(children: [
-          const Expanded(child: Text('خريطة الشبكة', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900))),
+          const Expanded(child: Text('خريطة الشبكة', style: TextStyle(color: const Color(0xFF174E46), fontSize: 17, fontWeight: FontWeight.w900))),
           _HudTag(icon: Icons.lan_rounded, label: active.toString() + '/' + _interfaces.length.toString() + ' UP', color: active > 0 ? _rxColor : _danger),
         ]),
         const SizedBox(height: 3),
@@ -1187,7 +1187,7 @@ class _NetworkMapAction extends StatelessWidget {
   const _NetworkMapAction({required this.icon, required this.title, required this.subtitle, required this.onTap});
   final IconData icon; final String title; final String subtitle; final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) => Material(color: const Color(0xFF0A1729), borderRadius: BorderRadius.circular(16), child: InkWell(
+  Widget build(BuildContext context) => Material(color: Colors.white, borderRadius: BorderRadius.circular(16), child: InkWell(
     borderRadius: BorderRadius.circular(16), onTap: onTap,
     child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
@@ -1220,7 +1220,7 @@ class _NovaMetricTile extends StatelessWidget {
       gradient: LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [color.withOpacity(0.13), const Color(0xFF0A1220), const Color(0xFF080E18)],
+        colors: [Colors.white, const Color(0xFFF8FBF9), const Color(0xFFF0F6F2)],
       ),
       borderRadius: BorderRadius.circular(18),
       border: Border.all(color: color.withOpacity(0.32)),
@@ -1280,7 +1280,7 @@ class _NovaInterfaceTile extends StatelessWidget {
       child: Ink(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 11),
         decoration: BoxDecoration(
-          color: const Color(0xFF0B1628),
+          color: Colors.white,
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: selected ? _accent : (running ? _rxColor.withOpacity(0.4) : Colors.white12)),
           boxShadow: selected ? [BoxShadow(color: _accent.withOpacity(0.14), blurRadius: 12)] : null,
@@ -1288,7 +1288,7 @@ class _NovaInterfaceTile extends StatelessWidget {
         child: Column(children: [
           Icon(Icons.language_rounded, color: running ? _rxColor : _muted, size: 20),
           const SizedBox(height: 5),
-          Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800)),
+          Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr, style: const TextStyle(color: const Color(0xFF31534D), fontSize: 10, fontWeight: FontWeight.w800)),
           const SizedBox(height: 4),
           Text(running ? 'متصل' : 'متوقف', style: TextStyle(color: running ? _rxColor : _danger, fontSize: 9, fontWeight: FontWeight.w800)),
         ]),
@@ -1317,7 +1317,7 @@ class _NovaQuickAction extends StatelessWidget {
           gradient: const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF15253B), Color(0xFF0A1220), Color(0xFF080D16)],
+            colors: [Colors.white, const Color(0xFFF8FBF9), const Color(0xFFF0F6F2)],
           ),
           border: Border.all(color: color.withOpacity(0.25)),
           boxShadow: [BoxShadow(color: color.withOpacity(0.07), blurRadius: 16, spreadRadius: -4)],
@@ -1516,7 +1516,7 @@ class _NovaCoreHero extends StatelessWidget {
           Text(degraded ? 'TELEMETRY WARNING' : 'CORE ONLINE', textDirection: TextDirection.ltr, style: TextStyle(color: status, fontSize: 8, fontWeight: FontWeight.w900, letterSpacing: .6)),
         ])),
         Positioned(bottom: 4, left: 0, right: 0, child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(boardName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w900, shadows: [Shadow(color: _accent, blurRadius: 10)])),
+          Text(boardName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: const Color(0xFF174E46), fontSize: 11, fontWeight: FontWeight.w900, shadows: [Shadow(color: _accent, blurRadius: 10)])),
           const SizedBox(height: 2),
           Text(identity + '  •  RouterOS ' + version, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF9DB8D8), fontSize: 8, fontWeight: FontWeight.w600)),
         ])),
