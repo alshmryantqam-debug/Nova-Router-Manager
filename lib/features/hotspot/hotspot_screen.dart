@@ -636,52 +636,117 @@ class _UsersTabState extends State<_UsersTab> {
   Future<void> _editVoucher(HotspotProUser user) async {
     final password = TextEditingController();
     final time = TextEditingController(text: user.limitUptime);
-    final quota = TextEditingController(text: user.limitBytesTotal == 0
-        ? '0'
-        : (user.limitBytesTotal / (1024 * 1024 * 1024)).toStringAsFixed(2));
+    final quota = TextEditingController(
+      text: user.limitBytesTotal == 0
+          ? '0'
+          : (user.limitBytesTotal / (1024 * 1024 * 1024)).toStringAsFixed(2),
+    );
     final comment = TextEditingController(text: user.comment);
     final form = GlobalKey<FormState>();
     var profile = user.profile;
-    final result = await showDialog<Map<String, String>>(context: context, builder: (ctx) =>
-      StatefulBuilder(builder: (ctx, setDialogState) => AlertDialog(
-        backgroundColor: _hsPanel,
-        title: Text('تعديل الكرت · ${user.name}'),
-        content: SizedBox(width: 440, child: Form(key: form, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-          DropdownButtonFormField<String>(
-            value: _profiles.any((p) => p.name == profile) ? profile : null,
-            isExpanded: true,
-            decoration: _decoration(hint: 'الباقة'),
-            items: _profiles.map((p) => DropdownMenuItem(value: p.name, child: Text(p.name))).toList(),
-            onChanged: (v) { if (v != null) setDialogState(() => profile = v); },
-            validator: (v) => v == null ? 'اختر باقة' : null,
-          ),
-          const SizedBox(height: 8),
-          TextFormField(controller: password, obscureText: true, decoration: _decoration(hint: 'كلمة مرور جديدة (اختياري)')),
-          const SizedBox(height: 8),
-          TextFormField(controller: time, decoration: _decoration(hint: 'حد الوقت مثل 1d12h (فارغ بلا حد)')),
-          const SizedBox(height: 8),
-          TextFormField(controller: quota, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: _decoration(hint: 'حد البيانات بالجيجابايت (0 بلا حد)'), validator: (v) {
-            final n = double.tryParse((v ?? '').trim());
-            return n == null || n < 0 || n > 100000 ? 'أدخل قيمة من 0 إلى 100000' : null;
-          }),
-          const SizedBox(height: 8),
-          TextFormField(controller: comment, decoration: _decoration(hint: 'الملاحظات')),
-        ]))),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
-          FilledButton(onPressed: () {
-            if (!(form.currentState?.validate() ?? false)) return;
-            Navigator.pop(ctx, {'profile': profile, 'password': password.text, 'time': time.text.trim(),
-              'quota': quota.text.trim(), 'comment': comment.text});
-          }, child: const Text('حفظ')),
-        ],
-      )));
-    password.dispose(); time.dispose(); quota.dispose(); comment.dispose();
+
+    final result = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            return AlertDialog(
+              backgroundColor: _hsPanel,
+              title: Text('تعديل الكرت · ${user.name}'),
+              content: SizedBox(
+                width: 440,
+                child: Form(
+                  key: form,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        DropdownButtonFormField<String>(
+                          initialValue: _profiles.any((p) => p.name == profile) ? profile : null,
+                          isExpanded: true,
+                          decoration: _decoration(hint: 'الباقة'),
+                          items: _profiles.map((p) => DropdownMenuItem(value: p.name, child: Text(p.name))).toList(),
+                          onChanged: (value) {
+                            if (value != null) setDialogState(() => profile = value);
+                          },
+                          validator: (value) => value == null ? 'اختر باقة' : null,
+                        ),
+                        const SizedBox(height: 8),
+                        TextFormField(
+                          controller: password,
+                          obscureText: true,
+                          decoration: _decoration(hint: 'كلمة مرور جديدة (اختياري)'),
+                        ),
+                        const SizedBox(height: 8),
+                        TextFormField(
+                          controller: time,
+                          decoration: _decoration(hint: 'حد الوقت مثل 1d12h (فارغ بلا حد)'),
+                        ),
+                        const SizedBox(height: 8),
+                        TextFormField(
+                          controller: quota,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          decoration: _decoration(hint: 'حد البيانات بالجيجابايت (0 بلا حد)'),
+                          validator: (value) {
+                            final number = double.tryParse((value ?? '').trim());
+                            return number == null || number < 0 || number > 100000
+                                ? 'أدخل قيمة من 0 إلى 100000'
+                                : null;
+                          },
+                        ),
+                        const SizedBox(height: 8),
+                        TextFormField(
+                          controller: comment,
+                          decoration: _decoration(hint: 'الملاحظات'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('إلغاء'),
+                ),
+                FilledButton(
+                  onPressed: () {
+                    if (!(form.currentState?.validate() ?? false)) return;
+                    Navigator.pop(dialogContext, {
+                      'profile': profile,
+                      'password': password.text,
+                      'time': time.text.trim(),
+                      'quota': quota.text.trim(),
+                      'comment': comment.text,
+                    });
+                  },
+                  child: const Text('حفظ'),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+
+    password.dispose();
+    time.dispose();
+    quota.dispose();
+    comment.dispose();
     if (result == null || !mounted) return;
-    final bytes = ((double.parse(result['quota']!) * 1024 * 1024 * 1024).round());
-    await _run('تم تعديل الكرت والتحقق من الراوتر', () => _pro.updateUser(
-      user, profile: result['profile']!, limitUptime: result['time']!,
-      limitBytesTotal: bytes, comment: result['comment']!, password: result['password']));
+
+    final bytes = (double.parse(result['quota']!) * 1024 * 1024 * 1024).round();
+    await _run(
+      'تم تعديل الكرت والتحقق من الراوتر',
+      () => _pro.updateUser(
+        user,
+        profile: result['profile']!,
+        limitUptime: result['time']!,
+        limitBytesTotal: bytes,
+        comment: result['comment']!,
+        password: result['password'],
+      ),
+    );
   }
 
   Future<void> _topUp(HotspotProUser user) async {
