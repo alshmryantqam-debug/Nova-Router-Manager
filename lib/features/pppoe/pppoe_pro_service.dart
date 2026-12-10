@@ -259,9 +259,8 @@ class PppoeProService {
     if (!const {'pppoe', 'any', 'async', 'l2tp', 'ovpn', 'pptp', 'sstp'}.contains(serviceType)) {
       throw ArgumentError('نوع خدمة PPP غير صالح.');
     }
-    final existing = await client.command('/ppp/secret/print', args: {
-      '?name': cleanName,
-      '.proplist': '.id,name',
+    final existing = await client.command('/ppp/secret/print', args: const {
+      '.proplist': 'name',
     });
     if (existing.any((row) => row['name'] == cleanName)) {
       throw StateError('اسم المستخدم موجود مسبقًا على الراوتر.');
