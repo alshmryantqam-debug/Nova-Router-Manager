@@ -328,7 +328,7 @@ class _SummaryPanel extends StatelessWidget {
         gradient: const LinearGradient(
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
-          colors: [Color(0xFF12385B), Color(0xFF0B1B32), Color(0xFF07101F)],
+          colors: [Color(0xFF087F73), Color(0xFF086D63), Color(0xFF075D56)],
         ),
         border: Border.all(color: _accent.withOpacity(0.34)),
         boxShadow: [BoxShadow(color: _accent.withOpacity(0.09), blurRadius: 24, offset: const Offset(0, 9))],
@@ -426,8 +426,8 @@ class _RouterCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: _panel,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: isActive ? _accent.withOpacity(0.75) : Colors.white.withOpacity(0.065), width: isActive ? 1.3 : 1),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.12), blurRadius: 18, offset: const Offset(0, 7))],
+        border: Border.all(color: isActive ? _accent.withOpacity(0.75) : const Color(0xFFDCE8E2), width: isActive ? 1.5 : 1),
+        boxShadow: [BoxShadow(color: const Color(0xFF174E46).withOpacity(0.06), blurRadius: 18, offset: const Offset(0, 7))],
       ),
       child: Column(children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -435,15 +435,15 @@ class _RouterCard extends StatelessWidget {
             width: 48,
             height: 48,
             decoration: BoxDecoration(
-              color: (isActive ? _accent : const Color(0xFF283447)).withOpacity(0.18),
+              color: (isActive ? _accent : const Color(0xFF6D9A8D)).withOpacity(0.14),
               borderRadius: BorderRadius.circular(15),
             ),
-            child: Icon(Icons.router_rounded, color: isActive ? _accent : const Color(0xFFADB9CC), size: 26),
+            child: Icon(Icons.router_rounded, color: isActive ? _accent : const Color(0xFF668078), size: 26),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(router.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800)),
+              Text(router.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF174E46), fontSize: 15, fontWeight: FontWeight.w800)),
               const SizedBox(height: 5),
               Text('${router.host}:${router.port}', textDirection: TextDirection.ltr, style: const TextStyle(color: _muted, fontSize: 12)),
               const SizedBox(height: 9),
@@ -478,7 +478,7 @@ class _RouterCard extends StatelessWidget {
           ),
           PopupMenuButton<String>(
             tooltip: 'خيارات الراوتر',
-            color: const Color(0xFF1B2230),
+            color: Colors.white,
             icon: const Icon(Icons.more_vert_rounded, color: _muted),
             onSelected: (value) {
               if (value == 'edit') onEdit();
