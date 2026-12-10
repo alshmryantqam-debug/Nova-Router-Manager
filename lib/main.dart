@@ -15,41 +15,41 @@ void main() {
 class NovaRouterManagerApp extends StatelessWidget {
   const NovaRouterManagerApp({super.key});
 
-  static const Color _background = Color(0xFF030713);
-  static const Color _surface = Color(0xFF0A1426);
-  static const Color _accent = Color(0xFF18D9FF);
-  static const Color _violet = Color(0xFF8B5CFF);
+  static const Color _background = Color(0xFFF1F7F4);
+  static const Color _surface = Color(0xFFFFFFFF);
+  static const Color _accent = Color(0xFF087F73);
+  static const Color _violet = Color(0xFF8B5CF6);
 
   @override
   Widget build(BuildContext context) {
-    const scheme = ColorScheme.dark(
+    const scheme = ColorScheme.light(
       primary: _accent,
       secondary: _violet,
       tertiary: Color(0xFF37E5B4),
       surface: _surface,
       error: Color(0xFFFF5577),
-      onPrimary: Color(0xFF00121A),
+      onPrimary: Colors.white,
       onSecondary: Colors.white,
-      onSurface: Color(0xFFEAF4FF),
+      onSurface: Color(0xFF244B45),
     );
 
     final theme = ThemeData(
       useMaterial3: true,
-      brightness: Brightness.dark,
+      brightness: Brightness.light,
       colorScheme: scheme,
       scaffoldBackgroundColor: _background,
       canvasColor: _surface,
-      dividerColor: const Color(0xFF1A3150),
+      dividerColor: const Color(0xFFDCE8E2),
       fontFamily: 'sans-serif',
       fontFamilyFallback: const <String>['Noto Sans Arabic', 'Noto Naskh Arabic', 'sans-serif'],
       textTheme: ThemeData.dark().textTheme.apply(
-        bodyColor: const Color(0xFFEAF4FF),
-        displayColor: Colors.white,
+        bodyColor: const Color(0xFF31534D),
+        displayColor: const Color(0xFF174E46),
         fontFamily: 'sans-serif',
         fontFamilyFallback: const <String>['Noto Sans Arabic', 'Noto Naskh Arabic', 'sans-serif'],
       ),
       appBarTheme: const AppBarTheme(
-        backgroundColor: _background,
+        backgroundColor: _accent,
         foregroundColor: Colors.white,
         elevation: 0,
         centerTitle: false,
@@ -58,12 +58,12 @@ class NovaRouterManagerApp extends StatelessWidget {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: const Color(0xFF0B1520),
-        labelStyle: const TextStyle(color: Color(0xFF8D9AB0)),
-        hintStyle: const TextStyle(color: Color(0xFF5D687B)),
+        fillColor: const Color(0xFFFFFFFF),
+        labelStyle: const TextStyle(color: Color(0xFF668078)),
+        hintStyle: const TextStyle(color: Color(0xFF8A9B95)),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(13),
-          borderSide: const BorderSide(color: Color(0xFF233747)),
+          borderSide: const BorderSide(color: Color(0xFFD5E3DC)),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(13),
@@ -76,7 +76,7 @@ class NovaRouterManagerApp extends StatelessWidget {
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: const Color(0xFF202839),
+        backgroundColor: const Color(0xFF174E46),
         contentTextStyle: const TextStyle(color: Colors.white, fontSize: 13),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
       ),
@@ -92,10 +92,10 @@ class NovaRouterManagerApp extends StatelessWidget {
         color: const Color(0xFF0A1426),
         elevation: 0,
         margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: const BorderSide(color: Color(0xFF1B3B5C))),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: const BorderSide(color: Color(0xFFDCE8E2))),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: const Color(0xFF050B18),
+        backgroundColor: Colors.white,
         indicatorColor: _accent.withValues(alpha: 0.16),
         elevation: 0,
         labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
@@ -111,7 +111,7 @@ class NovaRouterManagerApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: theme,
       darkTheme: theme,
-      themeMode: ThemeMode.dark,
+      themeMode: ThemeMode.light,
       locale: const Locale('ar'),
       supportedLocales: const <Locale>[
         Locale('ar'),
