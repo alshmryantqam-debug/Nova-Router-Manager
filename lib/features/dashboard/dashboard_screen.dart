@@ -571,7 +571,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         color: _accent, backgroundColor: _panel,
         onRefresh: () async { if (_client != null) await _loadInterfaces(_client); },
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(13, 2, 13, 18),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
           children: [
             _ConnectionStatusPill(host: ref.read(activeRouterDetailsProvider)?.host ?? '', online: data.error == null),
             const SizedBox(height: 5),
@@ -579,7 +579,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             const SizedBox(height: 7),
             LayoutBuilder(builder: (context, constraints) => GridView.count(
               crossAxisCount: 4, crossAxisSpacing: 7, mainAxisSpacing: 7,
-              childAspectRatio: constraints.maxWidth < 350 ? .68 : .76,
+              childAspectRatio: constraints.maxWidth < 350 ? .92 : 1.02,
               shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
               children: [
                 _NovaMetricTile(title: 'CPU', value: cpu == null ? '—' : cpu.toStringAsFixed(0) + '%', icon: Icons.memory_rounded, color: const Color(0xFF00D9FF), progress: cpu == null ? null : cpu / 100),
@@ -626,8 +626,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       decoration: BoxDecoration(
         gradient: const LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: [Color(0xFF087F73), Color(0xFF086D63), Color(0xFF075D56)]),
         borderRadius: BorderRadius.circular(19),
-        border: Border.all(color: const Color(0xFF168BFF).withOpacity(.65)),
-        boxShadow: [BoxShadow(color: const Color(0xFF0077FF).withOpacity(.18), blurRadius: 18), BoxShadow(color: const Color(0xFFB026FF).withOpacity(.08), blurRadius: 20, offset: const Offset(-5, 8))],
+        border: Border.all(color: const Color(0xFF5EB9A8).withOpacity(.55)),
+        boxShadow: [BoxShadow(color: const Color(0xFF087F73).withOpacity(.16), blurRadius: 18, offset: const Offset(0, 7))],
       ),
       child: Column(children: [
         const Text('حركة الشبكة الآن', style: TextStyle(color: Color(0xFFE4F1FF), fontSize: 13, fontWeight: FontWeight.w800)),
@@ -1214,55 +1214,40 @@ class _NovaMetricTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    height: 116,
-    padding: const EdgeInsets.fromLTRB(9, 11, 9, 9),
+    constraints: const BoxConstraints(minHeight: 78),
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
     decoration: BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Colors.white, const Color(0xFFF8FBF9), const Color(0xFFF0F6F2)],
-      ),
+      color: Colors.white,
       borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: color.withOpacity(0.32)),
-      boxShadow: [
-        BoxShadow(color: color.withOpacity(0.10), blurRadius: 18, spreadRadius: -5),
-        const BoxShadow(color: Colors.black26, blurRadius: 10, offset: Offset(0, 5)),
+      border: Border.all(color: const Color(0xFFDCE8E2)),
+      boxShadow: const [BoxShadow(color: Color(0x09174E46), blurRadius: 14, offset: Offset(0, 5))],
+    ),
+    child: Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(icon, color: color, size: 15),
+          const SizedBox(width: 4),
+          Flexible(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Color(0xFF71857D), fontSize: 9, fontWeight: FontWeight.w700))),
+        ]),
+        const SizedBox(height: 5),
+        FittedBox(fit: BoxFit.scaleDown, child: Text(value,
+          style: const TextStyle(color: Color(0xFF174E46), fontSize: 16, fontWeight: FontWeight.w900))),
+        const SizedBox(height: 5),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: progress == null
+              ? Container(height: 3, color: const Color(0xFFE7F0EB))
+              : LinearProgressIndicator(
+                  value: progress!.clamp(0.0, 1.0).toDouble(),
+                  minHeight: 3,
+                  backgroundColor: const Color(0xFFE7F0EB),
+                  valueColor: AlwaysStoppedAnimation<Color>(color),
+                ),
+        ),
       ],
     ),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        Container(
-          width: 29, height: 29,
-          decoration: BoxDecoration(
-            color: color.withOpacity(0.13),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: color.withOpacity(0.24)),
-          ),
-          child: Icon(icon, color: color, size: 17),
-        ),
-        const Spacer(),
-        Container(width: 5, height: 5, decoration: BoxDecoration(color: color, shape: BoxShape.circle, boxShadow: [BoxShadow(color: color.withOpacity(0.7), blurRadius: 7)])),
-      ]),
-      const Spacer(),
-      Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
-        style: const TextStyle(color: Color(0xFF9AABC2), fontSize: 9, fontWeight: FontWeight.w700)),
-      const SizedBox(height: 3),
-      FittedBox(fit: BoxFit.scaleDown, child: Text(value,
-        style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900,
-          shadows: [Shadow(color: color.withOpacity(0.48), blurRadius: 10)]))),
-      const SizedBox(height: 7),
-      ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: progress == null
-            ? Container(height: 3, color: Colors.white.withOpacity(0.07))
-            : LinearProgressIndicator(
-                value: progress!.clamp(0.0, 1.0).toDouble(),
-                minHeight: 3,
-                backgroundColor: Colors.white.withOpacity(0.07),
-                valueColor: AlwaysStoppedAnimation<Color>(color),
-              ),
-      ),
-    ]),
   );
 }
 
