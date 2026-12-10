@@ -160,6 +160,16 @@ class PppoeProService {
     return rows.map((row) => row['name'] ?? '').where((name) => name.isNotEmpty).toSet().toList()..sort();
   }
 
+  Future<Map<String, String>?> _readSecret(String name) async {
+    final rows = await client.command('/ppp/secret/print', args: const {
+      '.proplist': '.id,name,profile,disabled,comment,caller-id,service',
+    });
+    for (final row in rows) {
+      if (row['name'] == name) return row;
+    }
+    return null;
+  }
+
   Future<void> createSubscriber({
     required String name,
     required String password,
@@ -250,7 +260,7 @@ class PppoeProService {
 ).hasMatch(cleanName) || password.isEmpty) {
       throw ArgumentError('اسم المستخدم غير صالح أو كلمة المرور فارغة.');
     }
-    if (!const <String>{'pppoe', 'any', 'async', 'l2tp', 'pptp', 'ovpn', 'sstp'}.contains(serviceType)) {
+    if (!const <String>{'pppoe', 'any'}.contains(serviceType)) {
       throw ArgumentError('نوع خدمة PPP غير مدعوم.');
     }
     if (await _readSecret(cleanName) != null) {
@@ -268,9 +278,9 @@ class PppoeProService {
     if (saved == null ||
         saved['profile'] != profile ||
         saved['service'] != serviceType ||
-        saved['caller-id'] != callerId.trim() ||
-        saved['comment'] != comment.trim()) {
-      throw StateError('أُرسل أمر الإنشاء لكن تعذر تأكيد جميع بيانات الحساب بقراءة جديدة من الراوتر.');
+        (saved['caller-id'] ?? '') != callerId.trim() ||
+        (saved['comment'] ?? '') != comment.trim()) {
+      throw StateError('تعذر تأكيد إنشاء الحساب بقراءة جديدة من الراوتر.');
     }
   }
 
@@ -290,9 +300,9 @@ class PppoeProService {
     final saved = await _readSecret(subscriber.name);
     if (saved == null ||
         saved['profile'] != profile ||
-        (callerId != null && saved['caller-id'] != callerId.trim()) ||
-        (comment != null && saved['comment'] != comment.trim())) {
-      throw StateError('تعذر التحقق من تعديل حساب PPPoE بعد إعادة قراءته من الراوتر.');
+        (callerId != null && (saved['caller-id'] ?? '') != callerId.trim()) ||
+        (comment != null && (saved['comment'] ?? '') != comment.trim())) {
+      throw StateError('تعذر تأكيد تعديل الحساب بعد إعادة قراءته من الراوتر.');
     }
   }
 
@@ -301,10 +311,10 @@ class PppoeProService {
     required bool enabled,
   }) async {
     _requireId(subscriber.id);
-    await client.verifiedCommand(
-      enabled ? '/ppp/secret/enable' : '/ppp/secret/disable',
-      args: {'.id': subscriber.id},
-    );
+    await client.command('/ppp/secret/set', args: {
+      '.id': subscriber.id,
+      'disabled': enabled ? 'false' : 'true',
+    });
     final saved = await _readSecret(subscriber.name);
     if (saved == null || saved['disabled'] != (enabled ? 'false' : 'true')) {
       throw StateError('تعذر تأكيد حالة الحساب بعد إعادة قراءته من الراوتر.');
@@ -313,10 +323,9 @@ class PppoeProService {
 
   Future<void> deleteSubscriber(PppoeSubscriber subscriber) async {
     _requireId(subscriber.id);
-    await client.verifiedCommand('/ppp/secret/remove', args: {'.id': subscriber.id});
-    final saved = await _readSecret(subscriber.name);
-    if (saved != null) {
-      throw StateError('أُرسل أمر الحذف لكن الحساب ما زال ظاهرًا عند إعادة القراءة من الراوتر.');
+    await client.command('/ppp/secret/remove', args: {'.id': subscriber.id});
+    if (await _readSecret(subscriber.name) != null) {
+      throw StateError('الحساب ما زال موجودًا بعد أمر الحذف عند إعادة القراءة من الراوتر.');
     }
   }
 
