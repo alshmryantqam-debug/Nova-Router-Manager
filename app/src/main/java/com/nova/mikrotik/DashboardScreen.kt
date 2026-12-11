@@ -1,30 +1,45 @@
 package com.nova.mikrotik
 
 import android.os.SystemClock
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -33,10 +48,15 @@ import kotlinx.coroutines.delay
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private const val MAX_POINTS = 60      // دقيقتان تقريباً من التاريخ
 private const val POLL_MS = 2000L
 private val CHART_H = 150.dp
+private val BENTO_H = 360.dp
+private val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.US)
 
 // ---------- الحالة ----------
 
@@ -77,6 +97,16 @@ class DashState {
         private set
     var selected by mutableStateOf<String?>(null)
 
+    // مضافة للتصميم الجديد: تاريخ المعالج، حرارة/فولت الراوتر (إن توفّرت)، وقت آخر تحديث ناجح
+    var cpuHist by mutableStateOf<List<Float>>(emptyList())
+        private set
+    var temp by mutableStateOf<Double?>(null)
+        private set
+    var volt by mutableStateOf<Double?>(null)
+        private set
+    var updatedAt by mutableStateOf("")
+        private set
+
     private var lastAt = 0L
     private var lastBytes: Map<String, Pair<Long, Long>> = emptyMap()
     private var tick = 0
@@ -95,6 +125,19 @@ class DashState {
         } catch (_: Exception) {
             null
         }
+
+    /** system/health: يختلف شكل الرد بين إصدارات RouterOS (قائمة name/value أو كائن مسطّح). */
+    private suspend fun readHealth(api: RouterApi) {
+        val m = HashMap<String, String>()
+        for (row in safe { api.list("system/health") }.orEmpty()) {
+            val n = row["name"]
+            val v = row["value"]
+            if (n != null && v != null) m[n] = v else m.putAll(row)
+        }
+        if (m.isEmpty()) m.putAll(safe { api.one("system/health") }.orEmpty())
+        temp = (m["temperature"] ?: m["cpu-temperature"] ?: m["board-temperature1"])?.toDoubleOrNull()
+        volt = (m["voltage"] ?: m["psu1-voltage"])?.toDoubleOrNull()
+    }
 
     suspend fun refresh(api: RouterApi) {
         try {
@@ -139,6 +182,7 @@ class DashState {
             lastAt = now
 
             res = r
+            cpuHist = (cpuHist + (r["cpu-load"]?.toFloatOrNull() ?: 0f)).takeLast(MAX_POINTS)
             ifaces = rates
             hist = h
             if (selected == null || rates.none { it.name == selected }) {
@@ -151,7 +195,9 @@ class DashState {
             if (tick++ % 5 == 0) {
                 hotspot = safe { api.count("ip/hotspot/active") }
                 ppp = safe { api.count("ppp/active") }
+                readHealth(api)
             }
+            updatedAt = timeFmt.format(Date())
             error = null
             loaded = true
         } catch (e: CancellationException) {
@@ -183,26 +229,30 @@ fun DashboardScreen(app: AppState) {
         }
     }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        ds.error?.let { ErrorCard(it) }
-        if (!ds.loaded) {
-            if (ds.error == null) {
-                Box(
-                    Modifier.fillMaxWidth().padding(32.dp),
-                    contentAlignment = Alignment.Center
-                ) { CircularProgressIndicator() }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier
+                .widthIn(max = 560.dp)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            ds.error?.let { ErrorCard(it) }
+            if (!ds.loaded) {
+                if (ds.error == null) {
+                    Box(
+                        Modifier.fillMaxWidth().padding(32.dp),
+                        contentAlignment = Alignment.Center
+                    ) { CircularProgressIndicator() }
+                }
+            } else {
+                Bento(ds)
+                StatusPill(ds)
+                TrafficCard(ds)
+                MemoryCard(ds)
+                InterfacesCard(ds)
             }
-        } else {
-            ResourceCard(ds)
-            TrafficCard(ds)
-            ClientsCard(ds)
-            InterfacesCard(ds)
         }
     }
 }
@@ -254,18 +304,6 @@ private fun ErrorCard(msg: String) {
 }
 
 @Composable
-private fun InfoRow(label: String, value: String, ltr: Boolean = true) {
-    if (value.isBlank()) return
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 2.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (ltr) Num(value) else Text(value)
-    }
-}
-
-@Composable
 private fun StatRow(label: String, value: String, frac: Float) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label)
@@ -275,45 +313,284 @@ private fun StatRow(label: String, value: String, frac: Float) {
     Meter(frac, loadColor(frac), Modifier.fillMaxWidth())
 }
 
-// ---------- بطاقة الموارد ----------
+// ---------- الشبكة الرئيسية (Bento) — كلها من بيانات الراوتر الفعلية ----------
+
+private val CpuFill = Brush.linearGradient(
+    0f to Color(0xFFF8E8B8), 0.55f to Color(0xFFD4AF6A), 1f to Color(0xFFA67C2E)
+)
+private val UptimeFill = Brush.linearGradient(listOf(Color(0xFF2B1F55), Color(0xFF5A3AA8)))
+private val VoltFill = Brush.linearGradient(listOf(Color(0xFF0A3A2B), Color(0xFF17A574)))
+private val TempFill = Brush.linearGradient(listOf(Color(0xFF4A210D), Color(0xFFD0662A)))
+private val SpeedFill = Brush.linearGradient(listOf(Color(0xFF0A2466), Color(0xFF2A74FF)))
 
 @Composable
-private fun ResourceCard(ds: DashState) {
+private fun BentoTile(
+    modifier: Modifier,
+    fill: Brush,
+    border: Brush = SolidColor(Color.White.copy(alpha = 0.12f)),
+    pad: Dp = 12.dp,
+    align: Alignment.Horizontal = Alignment.CenterHorizontally,
+    spark: List<Float>? = null,
+    sparkColor: Color = Color.White,
+    sparkFloor: Float = 1f,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(24.dp)
+    Box(
+        modifier
+            .clip(shape)
+            .background(fill)
+            .border(1.dp, border, shape)
+    ) {
+        // لمعة خفيفة في أعلى البطاقة
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = 0.16f),
+                    0.42f to Color.Transparent,
+                    1f to Color.Transparent
+                )
+            )
+        )
+        if (spark != null) {
+            Spark(
+                spark,
+                sparkColor,
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.42f),
+                sparkFloor
+            )
+        }
+        Column(
+            Modifier.fillMaxSize().padding(pad),
+            horizontalAlignment = align,
+            verticalArrangement = Arrangement.Center,
+            content = content
+        )
+    }
+}
+
+@Composable
+private fun CountTile(label: String, count: Int?, icon: ImageVector, modifier: Modifier) {
+    BentoTile(modifier, CardBrush, border = GoldBorderBrush, pad = 8.dp) {
+        Icon(icon, null, Modifier.size(18.dp), tint = Gold2)
+        Num(
+            count?.toString() ?: "—",
+            style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold),
+            color = NovaText
+        )
+        Text(label, fontSize = 10.sp, fontWeight = FontWeight.Medium, color = NovaMuted)
+    }
+}
+
+@Composable
+private fun Bento(ds: DashState) {
     val r = ds.res
     val cpu = (r["cpu-load"]?.toFloatOrNull() ?: 0f).coerceIn(0f, 100f)
-    val memTotal = r["total-memory"]?.toDoubleOrNull() ?: 0.0
-    val memUsed = (memTotal - (r["free-memory"]?.toDoubleOrNull() ?: 0.0)).coerceAtLeast(0.0)
     val hddTotal = r["total-hdd-space"]?.toDoubleOrNull() ?: 0.0
     val hddUsed = (hddTotal - (r["free-hdd-space"]?.toDoubleOrNull() ?: 0.0)).coerceAtLeast(0.0)
+    val sel = ds.selected
+    val cur = ds.ifaces.firstOrNull { it.name == sel }
+    val rxHist = sel?.let { ds.hist[it]?.rx }.orEmpty()
+    val ink = Color(0xFF21180A)
+    val gap = Arrangement.spacedBy(10.dp)
 
-    NCard {
+    Row(Modifier.fillMaxWidth().height(BENTO_H), horizontalArrangement = gap) {
+        // العمود الأول (يمين الشاشة في RTL)
+        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = gap) {
+            BentoTile(
+                Modifier.weight(1.2f).fillMaxWidth(), CpuFill,
+                border = SolidColor(Color.White.copy(alpha = 0.4f)),
+                spark = ds.cpuHist, sparkColor = Color(0xFF3A2A0A), sparkFloor = 10f
+            ) {
+                Text("المعالج", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = ink)
+                Num(
+                    "${cpu.toInt()}%",
+                    style = TextStyle(
+                        fontSize = 54.sp, lineHeight = 60.sp,
+                        fontWeight = FontWeight.Light, letterSpacing = (-2).sp
+                    ),
+                    color = ink
+                )
+            }
+            BentoTile(Modifier.weight(0.6f).fillMaxWidth(), UptimeFill, pad = 10.dp) {
+                Text("مدة التشغيل", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = Color(0xFFD9CCFF))
+                Text(
+                    fmtUptime(r["uptime"].orEmpty()),
+                    fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1
+                )
+            }
+            BentoTile(
+                Modifier.weight(0.6f).fillMaxWidth(), CardBrush,
+                border = GoldBorderBrush, pad = 10.dp, align = Alignment.Start
+            ) {
+                Num(
+                    r["board-name"].orEmpty().ifBlank { "RouterOS" },
+                    style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.SemiBold),
+                    color = NovaText
+                )
+                Num(
+                    r["version"].orEmpty(),
+                    style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Medium),
+                    color = Gold2
+                )
+            }
+            BentoTile(
+                Modifier.weight(0.7f).fillMaxWidth(), CardBrush,
+                border = GoldBorderBrush, pad = 12.dp, align = Alignment.Start
+            ) {
+                if (hddTotal > 0) {
+                    val f = (hddUsed / hddTotal).toFloat().coerceIn(0f, 1f)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("التخزين", fontSize = 10.sp, fontWeight = FontWeight.Medium, color = NovaMuted)
+                        Num(
+                            "${fmtBytes(hddUsed)} / ${fmtBytes(hddTotal)}",
+                            style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Medium),
+                            color = NovaMuted
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Box(
+                        Modifier.fillMaxWidth().height(20.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color.White.copy(alpha = 0.07f))
+                    ) {
+                        Box(
+                            Modifier.fillMaxHeight().fillMaxWidth(f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Brush.horizontalGradient(listOf(Gold3, Gold1))),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (f >= 0.15f) {
+                                Num(
+                                    "${(f * 100).toInt()}%",
+                                    style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
+                                    color = NovaInk
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Text("التخزين غير متاح", fontSize = 11.sp, color = NovaMuted)
+                }
+            }
+        }
+
+        // العمود الثاني
+        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = gap) {
+            Row(Modifier.weight(0.6f).fillMaxWidth(), horizontalArrangement = gap) {
+                BentoTile(Modifier.weight(1f).fillMaxHeight(), VoltFill, pad = 8.dp) {
+                    Text("الفولت", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = Color(0xFFC6F5E2))
+                    val v = ds.volt
+                    if (v != null) {
+                        Num(
+                            "${"%.1f".format(Locale.US, v)} V",
+                            style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold),
+                            color = Color.White
+                        )
+                    } else {
+                        Text("غير متاح", fontSize = 12.sp, color = Color.White.copy(alpha = 0.8f))
+                    }
+                }
+                BentoTile(Modifier.weight(1f).fillMaxHeight(), TempFill, pad = 8.dp) {
+                    val t = ds.temp
+                    if (t != null) {
+                        Num(
+                            "%.0f".format(Locale.US, t),
+                            style = TextStyle(fontSize = 30.sp, lineHeight = 32.sp, fontWeight = FontWeight.Light),
+                            color = Color.White
+                        )
+                        Text("مئوية", fontSize = 10.sp, fontWeight = FontWeight.Medium, color = Color(0xFFFFE0CB))
+                    } else {
+                        Text("الحرارة", fontSize = 11.sp, fontWeight = FontWeight.Medium, color = Color(0xFFFFE0CB))
+                        Text("غير متاح", fontSize = 12.sp, color = Color.White.copy(alpha = 0.8f))
+                    }
+                }
+            }
+
+            BentoTile(
+                Modifier.weight(1.2f).fillMaxWidth(), SpeedFill,
+                spark = rxHist, sparkColor = Color(0xFFCFE0FF), sparkFloor = 1000f
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("الحركة", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color(0xFFCFE0FF))
+                    if (sel != null) {
+                        Spacer(Modifier.width(6.dp))
+                        Num(
+                            sel,
+                            style = TextStyle(fontSize = 11.sp),
+                            color = Color(0xFFCFE0FF).copy(alpha = 0.8f)
+                        )
+                    }
+                }
+                val (rv, ru) = bitsParts(cur?.rx ?: 0.0)
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Num(
+                        rv,
+                        style = TextStyle(fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Light),
+                        color = Color.White
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Num(
+                        ru,
+                        modifier = Modifier.padding(bottom = 5.dp),
+                        style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                        color = Color(0xFFCFE0FF)
+                    )
+                }
+                val (tv, tu) = bitsParts(cur?.tx ?: 0.0)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.ArrowUpward, null, Modifier.size(14.dp), tint = Gold1)
+                    Spacer(Modifier.width(4.dp))
+                    Num(
+                        "$tv $tu",
+                        style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                        color = Color.White
+                    )
+                }
+            }
+
+            Row(Modifier.weight(0.6f).fillMaxWidth(), horizontalArrangement = gap) {
+                CountTile("هوتسبوت", ds.hotspot, Icons.Default.Wifi, Modifier.weight(1f).fillMaxHeight())
+                CountTile("PPP", ds.ppp, Icons.Default.People, Modifier.weight(1f).fillMaxHeight())
+            }
+        }
+    }
+}
+
+// ---------- حالة الاتصال وآخر تحديث ----------
+
+@Composable
+private fun StatusPill(ds: DashState) {
+    val ok = ds.error == null
+    val inf = rememberInfiniteTransition(label = "status")
+    val a by inf.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.35f,
+        animationSpec = infiniteRepeatable(tween(1000), RepeatMode.Reverse),
+        label = "dot"
+    )
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(CardBrush, shape)
+            .border(1.dp, GoldBorderBrush, shape)
+            .padding(13.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Dot(if (ok) Gold2.copy(alpha = a) else NovaRed)
+        Spacer(Modifier.width(10.dp))
         Text(
-            ds.identity.ifBlank { "الراوتر" },
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold
+            if (ok) "متصل" else "غير متصل",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (ok) Gold1 else NovaRed
         )
-        Spacer(Modifier.height(8.dp))
-        InfoRow("الموديل", r["board-name"].orEmpty())
-        InfoRow("RouterOS", r["version"].orEmpty())
-        InfoRow("مدة التشغيل", fmtUptime(r["uptime"].orEmpty()), ltr = false)
-        Spacer(Modifier.height(10.dp))
-        StatRow("المعالج", "${cpu.toInt()}%", cpu / 100f)
-        if (memTotal > 0) {
-            Spacer(Modifier.height(10.dp))
-            StatRow(
-                "الذاكرة",
-                "${fmtBytes(memUsed)} / ${fmtBytes(memTotal)}",
-                (memUsed / memTotal).toFloat()
-            )
-        }
-        if (hddTotal > 0) {
-            Spacer(Modifier.height(10.dp))
-            StatRow(
-                "التخزين",
-                "${fmtBytes(hddUsed)} / ${fmtBytes(hddTotal)}",
-                (hddUsed / hddTotal).toFloat()
-            )
-        }
+        Spacer(Modifier.width(10.dp))
+        Text("آخر تحديث", fontSize = 12.sp, color = NovaMuted)
+        Spacer(Modifier.width(6.dp))
+        Num(ds.updatedAt, style = TextStyle(fontSize = 12.sp), color = NovaMuted)
     }
 }
 
@@ -338,7 +615,11 @@ private fun TrafficCard(ds: DashState) {
                 FilterChip(
                     selected = i.name == sel,
                     onClick = { ds.selected = i.name },
-                    label = { Num(i.name) }
+                    label = { Num(i.name) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = Gold2.copy(alpha = 0.18f),
+                        selectedLabelColor = Gold1
+                    )
                 )
             }
         }
@@ -347,8 +628,8 @@ private fun TrafficCard(ds: DashState) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Legend("استقبال", cur?.rx ?: 0.0, NovaBlue)
-            Legend("إرسال", cur?.tx ?: 0.0, NovaGreen)
+            Legend("استقبال", cur?.rx ?: 0.0, Gold2)
+            Legend("إرسال", cur?.tx ?: 0.0, NovaBlue)
         }
         Spacer(Modifier.height(10.dp))
         if (h.rx.size < 2) {
@@ -435,41 +716,27 @@ private fun TrafficChart(rx: List<Float>, tx: List<Float>, ymax: Float, modifier
             )
         }
 
-        plot(rx, NovaBlue)
-        plot(tx, NovaGreen)
+        plot(rx, Gold2)
+        plot(tx, NovaBlue)
     }
 }
 
-// ---------- المتصلون ----------
+// ---------- الذاكرة ----------
 
 @Composable
-private fun ClientsCard(ds: DashState) {
-    val hs = ds.hotspot
-    val pp = ds.ppp
-    if (hs == null && pp == null) return
+private fun MemoryCard(ds: DashState) {
+    val r = ds.res
+    val total = r["total-memory"]?.toDoubleOrNull() ?: 0.0
+    if (total <= 0) return
+    val used = (total - (r["free-memory"]?.toDoubleOrNull() ?: 0.0)).coerceAtLeast(0.0)
     NCard {
-        Text("المتصلون الآن", fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth()) {
-            if (hs != null) Tile("الهوتسبوت", hs, Modifier.weight(1f))
-            if (pp != null) Tile("PPP", pp, Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun Tile(label: String, n: Int, modifier: Modifier = Modifier) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Num(
-            n.toString(),
-            style = MaterialTheme.typography.headlineMedium,
-            weight = FontWeight.Bold
-        )
         Text(
-            label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            ds.identity.ifBlank { "الراوتر" },
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold
         )
+        Spacer(Modifier.height(8.dp))
+        StatRow("الذاكرة", "${fmtBytes(used)} / ${fmtBytes(total)}", (used / total).toFloat())
     }
 }
 
