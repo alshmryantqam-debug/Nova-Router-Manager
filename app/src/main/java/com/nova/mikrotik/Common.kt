@@ -1,31 +1,20 @@
 package com.nova.mikrotik
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Router
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 import java.util.Locale
 
 // ---------- تنسيق الأرقام ----------
@@ -128,135 +117,3 @@ fun EmptyRouters(onAdd: () -> Unit) {
         Button(onClick = onAdd) { Text("إضافة راوتر") }
     }
 }
-
-// ---------- اختيار الراوتر ----------
-
-@Composable
-fun RouterPicker(app: AppState, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text("الراوترات") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                app.routers.forEach { r ->
-                    val sel = r.id == app.active?.id
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { app.select(r.id); onDismiss() }
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            if (sel) Icons.Default.Check else Icons.Default.Router,
-                            null,
-                            tint = if (sel) NovaGreen else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(r.name, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal)
-                            Text(
-                                r.url.removePrefix("http://"),
-                                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        IconButton(onClick = { onDismiss(); app.openEditor(r) }) {
-                            Icon(Icons.Default.Edit, "تعديل")
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onDismiss(); app.openEditor(null) }) { Text("إضافة راوتر") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إغلاق") } }
-    )
-}
-
-// ---------- إضافة / تعديل راوتر ----------
-
-@Composable
-fun RouterDialog(
-    initial: RouterCfg?,
-    onSave: (RouterCfg) -> Unit,
-    onDelete: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    var name by rememberSaveable { mutableStateOf(initial?.name ?: "") }
-    var addr by rememberSaveable { mutableStateOf(initial?.url ?: "") }
-    var user by rememberSaveable { mutableStateOf(initial?.user ?: "admin") }
-    var pass by rememberSaveable { mutableStateOf(initial?.pass ?: "") }
-    var status by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    var confirmDel by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val ltr = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr)
-    val fw = Modifier.fillMaxWidth()
-
-    fun build(): RouterCfg {
-        var u = addr.trim().trimEnd('/')
-        if (!u.startsWith("http://") && !u.startsWith("https://")) u = "http://$u"
-        val n = name.trim().ifBlank { u.substringAfter("://") }
-        return RouterCfg(initial?.id ?: System.currentTimeMillis(), n, u, user.trim(), pass)
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        title = { Text(if (initial == null) "إضافة راوتر" else "تعديل الراوتر") },
-        text = {
-            Column(
-                fw.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = name, onValueChange = { name = it },
-                    label = { Text("الاسم (اختياري)") },
-                    singleLine = true, modifier = fw
-                )
-                OutlinedTextField(
-                    value = addr, onValueChange = { addr = it },
-                    label = { Text("العنوان (مثل 192.168.88.1)") },
-                    singleLine = true, textStyle = ltr, modifier = fw,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri)
-                )
-                OutlinedTextField(
-                    value = user, onValueChange = { user = it },
-                    label = { Text("اسم المستخدم") },
-                    singleLine = true, textStyle = ltr, modifier = fw
-                )
-                OutlinedTextField(
-                    value = pass, onValueChange = { pass = it },
-                    label = { Text("كلمة المرور") },
-                    singleLine = true, textStyle = ltr, modifier = fw,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(
-                        enabled = !busy && addr.isNotBlank(),
-                        onClick = {
-                            busy = true
-                            status = null
-                            val c = build()
-                            scope.launch {
-                                status = try {
-                                    val n = RouterApi(c).one("system/identity")["name"].orEmpty()
-                                    "✓ تم الاتصال بالراوتر: $n"
-                                } catch (e: Exception) {
-                                    "✗ ${e.message ?: e.javaClass.simpleName}"
-                                }
-                                busy = false
-                            }
-                        }
-                    ) { Text("اختبار الاتصال") }
-                    if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                }
-                status?.let { s ->
-                    Text(
-                        s,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (s.starts
