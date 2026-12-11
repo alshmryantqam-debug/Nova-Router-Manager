@@ -91,11 +91,11 @@ fun printCards(ctx: Context, title: String, cards: List<HsCard>) {
 fun shareCards(ctx: Context, title: String, cards: List<HsCard>) {
     if (cards.isEmpty()) return
     val text = buildString {
-        append(title).append('\\n')
+        append(title).append('\n')
         for (c in cards) {
             append(c.name)
             if (c.password != c.name) append("  ").append(c.password)
-            append('\\n')
+            append('\n')
         }
     }
     val send = Intent(Intent.ACTION_SEND).apply {
