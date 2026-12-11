@@ -1,518 +1,307 @@
-package com.nova.mikrotik
+package com.nova.mikrotik.ui.screens
 
-import android.os.SystemClock
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
-import java.net.ConnectException
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
+import androidx.compose.ui.unit.sp
+import com.nova.mikrotik.MainViewModel
 
-private const val MAX_POINTS = 60      // دقيقتان تقريباً من التاريخ
-private const val POLL_MS = 2000L
-private val CHART_H = 150.dp
-
-// ---------- الحالة ----------
-
-class Hist(val rx: List<Float> = emptyList(), val tx: List<Float> = emptyList())
-
-class IfaceRate(
-    val name: String,
-    val type: String,
-    val running: Boolean,
-    val disabled: Boolean,
-    val rx: Double,   // bits/s
-    val tx: Double
-)
-
-private fun errText(e: Exception): String = when (e) {
-    is SocketTimeoutException -> "انتهت المهلة: الراوتر لا يستجيب"
-    is ConnectException -> "تعذّر الاتصال بالراوتر، تحقق من العنوان وأن خدمة www مفعّلة"
-    is UnknownHostException -> "عنوان الراوتر غير صحيح"
-    else -> e.message ?: e.javaClass.simpleName
-}
-
-class DashState {
-    var identity by mutableStateOf("")
-        private set
-    var res by mutableStateOf<Map<String, String>>(emptyMap())
-        private set
-    var ifaces by mutableStateOf<List<IfaceRate>>(emptyList())
-        private set
-    var hist by mutableStateOf<Map<String, Hist>>(emptyMap())
-        private set
-    var hotspot by mutableStateOf<Int?>(null)
-        private set
-    var ppp by mutableStateOf<Int?>(null)
-        private set
-    var error by mutableStateOf<String?>(null)
-        private set
-    var loaded by mutableStateOf(false)
-        private set
-    var selected by mutableStateOf<String?>(null)
-
-    private var lastAt = 0L
-    private var lastBytes: Map<String, Pair<Long, Long>> = emptyMap()
-    private var tick = 0
-
-    /** يُستدعى عند كل استئناف للتحديث حتى لا يُحسب معدل عبر فترة انقطاع طويلة. */
-    fun resetClock() {
-        lastAt = 0L
-        lastBytes = emptyMap()
-    }
-
-    private suspend fun <T> safe(block: suspend () -> T): T? =
-        try {
-            block()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
-        }
-
-    suspend fun refresh(api: RouterApi) {
-        try {
-            val r = api.one("system/resource")
-            val list = api.list("interface")
-            if (identity.isEmpty()) identity = api.one("system/identity")["name"].orEmpty()
-
-            val now = SystemClock.elapsedRealtime()
-            val dt = if (lastAt == 0L) 0.0 else (now - lastAt) / 1000.0
-            val cur = HashMap<String, Pair<Long, Long>>()
-            val rates = ArrayList<IfaceRate>()
-            val h = HashMap<String, Hist>(hist)
-
-            for (i in list) {
-                val name = i["name"] ?: continue
-                val rxB = i["rx-byte"]?.toLongOrNull() ?: 0L
-                val txB = i["tx-byte"]?.toLongOrNull() ?: 0L
-                cur[name] = rxB to txB
-
-                var rxR = 0.0
-                var txR = 0.0
-                val prev = lastBytes[name]
-                if (prev != null && dt > 0.2) {
-                    rxR = (rxB - prev.first).coerceAtLeast(0L) * 8 / dt
-                    txR = (txB - prev.second).coerceAtLeast(0L) * 8 / dt
-                    val old = h[name] ?: Hist()
-                    h[name] = Hist(
-                        (old.rx + rxR.toFloat()).takeLast(MAX_POINTS),
-                        (old.tx + txR.toFloat()).takeLast(MAX_POINTS)
-                    )
-                }
-                rates += IfaceRate(
-                    name = name,
-                    type = i["type"].orEmpty(),
-                    running = i["running"] == "true",
-                    disabled = i["disabled"] == "true",
-                    rx = rxR,
-                    tx = txR
-                )
-            }
-            lastBytes = cur
-            lastAt = now
-
-            res = r
-            ifaces = rates
-            hist = h
-            if (selected == null || rates.none { it.name == selected }) {
-                selected = (rates.firstOrNull { it.running && it.type == "ether" }
-                    ?: rates.firstOrNull { it.running }
-                    ?: rates.firstOrNull())?.name
-            }
-
-            // عدّاد المتصلين أخف ما يمكن: مرة كل 5 دورات، ويُخفى إن لم تكن الحزمة موجودة
-            if (tick++ % 5 == 0) {
-                hotspot = safe { api.count("ip/hotspot/active") }
-                ppp = safe { api.count("ppp/active") }
-            }
-            error = null
-            loaded = true
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            error = errText(e)
-        }
-    }
-}
-
-// ---------- الشاشة ----------
+// ألوان مخصصة مستخلصة من الصورة
+val CpuGrad = listOf(Color(0xFF3B82F6), Color(0xFF06B6D4))
+val SpeedGrad = listOf(Color(0xFF06B6D4), Color(0xFF14B8A6))
+val UptimeGrad = listOf(Color(0xFFA78BFA), Color(0xFFC084FC))
+val VoltGrad = listOf(Color(0xFF84CC16), Color(0xFFA3E635))
+val TempGrad = listOf(Color(0xFFF59E0B), Color(0xFFFB923C))
+val GreyGrad = listOf(Color(0xFF9CA3AF), Color(0xFF6B7280))
+val BlueBtnGrad = listOf(Color(0xFF38BDF8), Color(0xFF0EA5E9))
 
 @Composable
-fun DashboardScreen(app: AppState) {
-    val cfg = app.active
-    val api = app.api
-    if (cfg == null || api == null) return
-    val ds = app.dash(cfg.id)
-    val owner = LocalLifecycleOwner.current
-
-    // يتوقف التحديث عندما يخرج التطبيق من الواجهة ويستأنف عند العودة
-    LaunchedEffect(api, ds, owner) {
-        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            ds.resetClock()
-            while (true) {
-                ds.refresh(api)
-                delay(POLL_MS)
-            }
-        }
-    }
+fun DashboardScreen(vm: MainViewModel) {
+    val scrollState = rememberScrollState()
 
     Column(
-        Modifier
+        modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .background(Color(0xFFF3F4F6)) // خلفية رمادية فاتحة جداً
+            .verticalScroll(scrollState)
+            .padding(16.dp)
     ) {
-        ds.error?.let { ErrorCard(it) }
-        if (!ds.loaded) {
-            if (ds.error == null) {
-                Box(
-                    Modifier.fillMaxWidth().padding(32.dp),
-                    contentAlignment = Alignment.Center
-                ) { CircularProgressIndicator() }
-            }
-        } else {
-            ResourceCard(ds)
-            TrafficCard(ds)
-            ClientsCard(ds)
-            InterfacesCard(ds)
-        }
-    }
-}
-
-// ---------- مكونات صغيرة ----------
-
-/** نص لاتيني/أرقام بدون خلط اتجاهات داخل واجهة RTL. */
-@Composable
-private fun Num(
-    text: String,
-    modifier: Modifier = Modifier,
-    style: TextStyle = MaterialTheme.typography.bodyMedium,
-    color: Color = Color.Unspecified,
-    weight: FontWeight? = null
-) {
-    Text(
-        text,
-        modifier,
-        color = color,
-        fontWeight = weight,
-        style = style.copy(textDirection = TextDirection.Ltr)
-    )
-}
-
-@Composable
-private fun Dot(color: Color, size: Dp = 8.dp) {
-    Box(Modifier.size(size).clip(CircleShape).background(color))
-}
-
-private fun loadColor(f: Float): Color = when {
-    f > 0.85f -> NovaRed
-    f > 0.60f -> NovaAmber
-    else -> NovaGreen
-}
-
-@Composable
-private fun ErrorCard(msg: String) {
-    NCard {
-        Text("تعذّر تحديث البيانات", color = NovaRed, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(4.dp))
-        Text(msg, style = MaterialTheme.typography.bodySmall)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "تُعاد المحاولة تلقائياً كل ثانيتين.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-@Composable
-private fun InfoRow(label: String, value: String, ltr: Boolean = true) {
-    if (value.isBlank()) return
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 2.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (ltr) Num(value) else Text(value)
-    }
-}
-
-@Composable
-private fun StatRow(label: String, value: String, frac: Float) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label)
-        Num(value, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    Spacer(Modifier.height(4.dp))
-    Meter(frac, loadColor(frac), Modifier.fillMaxWidth())
-}
-
-// ---------- بطاقة الموارد ----------
-
-@Composable
-private fun ResourceCard(ds: DashState) {
-    val r = ds.res
-    val cpu = (r["cpu-load"]?.toFloatOrNull() ?: 0f).coerceIn(0f, 100f)
-    val memTotal = r["total-memory"]?.toDoubleOrNull() ?: 0.0
-    val memUsed = (memTotal - (r["free-memory"]?.toDoubleOrNull() ?: 0.0)).coerceAtLeast(0.0)
-    val hddTotal = r["total-hdd-space"]?.toDoubleOrNull() ?: 0.0
-    val hddUsed = (hddTotal - (r["free-hdd-space"]?.toDoubleOrNull() ?: 0.0)).coerceAtLeast(0.0)
-
-    NCard {
-        Text(
-            ds.identity.ifBlank { "الراوتر" },
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(Modifier.height(8.dp))
-        InfoRow("الموديل", r["board-name"].orEmpty())
-        InfoRow("RouterOS", r["version"].orEmpty())
-        InfoRow("مدة التشغيل", fmtUptime(r["uptime"].orEmpty()), ltr = false)
-        Spacer(Modifier.height(10.dp))
-        StatRow("المعالج", "${cpu.toInt()}%", cpu / 100f)
-        if (memTotal > 0) {
-            Spacer(Modifier.height(10.dp))
-            StatRow(
-                "الذاكرة",
-                "${fmtBytes(memUsed)} / ${fmtBytes(memTotal)}",
-                (memUsed / memTotal).toFloat()
-            )
-        }
-        if (hddTotal > 0) {
-            Spacer(Modifier.height(10.dp))
-            StatRow(
-                "التخزين",
-                "${fmtBytes(hddUsed)} / ${fmtBytes(hddTotal)}",
-                (hddUsed / hddTotal).toFloat()
-            )
-        }
-    }
-}
-
-// ---------- بطاقة الحركة الحية ----------
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TrafficCard(ds: DashState) {
-    val sel = ds.selected
-    val cur = ds.ifaces.firstOrNull { it.name == sel }
-    val h = sel?.let { ds.hist[it] } ?: Hist()
-    val peak = maxOf(h.rx.maxOrNull() ?: 0f, h.tx.maxOrNull() ?: 0f)
-    val ymax = maxOf(peak, 1_000f) * 1.15f
-
-    NCard {
-        Text("حركة البيانات المباشرة", fontWeight = FontWeight.Bold)
+        // --- البطاقة العلوية (شبكة بينتو) ---
         Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier.fillMaxWidth().height(320.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            ds.ifaces.filter { !it.disabled }.forEach { i ->
-                FilterChip(
-                    selected = i.name == sel,
-                    onClick = { ds.selected = i.name },
-                    label = { Num(i.name) }
-                )
-            }
-        }
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Legend("استقبال", cur?.rx ?: 0.0, NovaBlue)
-            Legend("إرسال", cur?.tx ?: 0.0, NovaGreen)
-        }
-        Spacer(Modifier.height(10.dp))
-        if (h.rx.size < 2) {
-            Box(
-                Modifier.fillMaxWidth().height(CHART_H),
-                contentAlignment = Alignment.Center
+            // العمود الأيمن (المعالج، التشغيل، الموديل، التخزين)
+            Column(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    "جارٍ جمع البيانات…",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        } else {
-            TrafficChart(h.rx, h.tx, ymax, Modifier.fillMaxWidth().height(CHART_H))
-            Spacer(Modifier.height(4.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    "أعلى قيمة",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Num(
-                    fmtBits(peak.toDouble()),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun Legend(label: String, bps: Double, color: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Dot(color)
-        Spacer(Modifier.width(6.dp))
-        Column {
-            Text(
-                label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Num(fmtBits(bps), weight = FontWeight.Bold)
-        }
-    }
-}
-
-@Composable
-private fun TrafficChart(rx: List<Float>, tx: List<Float>, ymax: Float, modifier: Modifier = Modifier) {
-    val grid = MaterialTheme.colorScheme.outlineVariant
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        for (i in 1..3) {
-            val y = h * i / 4f
-            drawLine(grid, Offset(0f, y), Offset(w, y), strokeWidth = 1.dp.toPx())
-        }
-        val step = w / (MAX_POINTS - 1)
-
-        fun plot(v: List<Float>, color: Color) {
-            if (v.size < 2) return
-            val x0 = w - (v.size - 1) * step
-            val line = Path()
-            val area = Path()
-            v.forEachIndexed { i, value ->
-                val x = x0 + i * step
-                val y = h - (value / ymax).coerceIn(0f, 1f) * h
-                if (i == 0) {
-                    line.moveTo(x, y)
-                    area.moveTo(x, h)
-                    area.lineTo(x, y)
-                } else {
-                    line.lineTo(x, y)
-                    area.lineTo(x, y)
-                }
-            }
-            area.lineTo(w, h)
-            area.close()
-            drawPath(area, color.copy(alpha = 0.14f))
-            drawPath(
-                line,
-                color,
-                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-        }
-
-        plot(rx, NovaBlue)
-        plot(tx, NovaGreen)
-    }
-}
-
-// ---------- المتصلون ----------
-
-@Composable
-private fun ClientsCard(ds: DashState) {
-    val hs = ds.hotspot
-    val pp = ds.ppp
-    if (hs == null && pp == null) return
-    NCard {
-        Text("المتصلون الآن", fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth()) {
-            if (hs != null) Tile("الهوتسبوت", hs, Modifier.weight(1f))
-            if (pp != null) Tile("PPP", pp, Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun Tile(label: String, n: Int, modifier: Modifier = Modifier) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Num(
-            n.toString(),
-            style = MaterialTheme.typography.headlineMedium,
-            weight = FontWeight.Bold
-        )
-        Text(
-            label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-// ---------- الواجهات ----------
-
-@Composable
-private fun InterfacesCard(ds: DashState) {
-    var expanded by remember { mutableStateOf(false) }
-    val list = ds.ifaces
-    val shown = if (expanded || list.size <= 8) list else list.take(8)
-    val small = MaterialTheme.typography.bodySmall
-
-    NCard {
-        Text("الواجهات", fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(4.dp))
-        shown.forEachIndexed { idx, i ->
-            if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Dot(
-                    when {
-                        i.disabled -> MaterialTheme.colorScheme.outline
-                        i.running -> NovaGreen
-                        else -> NovaRed
+                // المعالج
+                BentoCard(
+                    modifier = Modifier.weight(1.2f).fillMaxWidth(),
+                    gradient = CpuGrad
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("المعالج", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text("${vm.cpuLoad}%", color = Color.White, fontSize = 48.sp, fontWeight = FontWeight.Black)
                     }
-                )
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Num(i.name, weight = FontWeight.Bold)
-                    Num(i.type, style = small, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Column(horizontalAlignment = Alignment.End) {
-                    Num("↓ ${fmtBits(i.rx)}", style = small)
-                    Num("↑ ${fmtBits(i.tx)}", style = small)
+
+                // مدة التشغيل
+                BentoCard(
+                    modifier = Modifier.weight(0.6f).fillMaxWidth(),
+                    gradient = UptimeGrad
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("مدة التشغيل", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text("4 يوم و 14 ساعة", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+
+                // الموديل
+                BentoCard(
+                    modifier = Modifier.weight(0.6f).fillMaxWidth(),
+                    gradient = GreyGrad
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(12.dp),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text("CCR2116-12G-4S+", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text("ROS 7.24.5", color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp)
+                    }
+                }
+
+                // التخزين
+                BentoCard(
+                    modifier = Modifier.weight(0.6f).fillMaxWidth(),
+                    gradient = GreyGrad
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(12.dp),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text("التخزين 99 من 128 م", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        // شريط التقدم
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(20.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color.Black.copy(alpha = 0.3f))
+                                .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(10.dp))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.77f)
+                                    .fillMaxHeight()
+                                    .background(Brush.horizontalGradient(listOf(Color(0xFF60A5FA), Color(0xFF3B82F6))))
+                                    .clip(RoundedCornerShape(10.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("77%", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // العمود الأيسر (الفولت، الحرارة، السرعة، الأزرار)
+            Column(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // الفولت والحرارة (جانباً إلى جنب)
+                Row(
+                    modifier = Modifier.weight(0.4f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    BentoCard(modifier = Modifier.weight(1f).fillMaxHeight(), gradient = VoltGrad) {
+                        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("الفولت", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("غير", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
+                        }
+                    }
+                    BentoCard(modifier = Modifier.weight(1f).fillMaxHeight(), gradient = TempGrad) {
+                        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("40", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Black)
+                            Text("مئوية", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                // السرعة
+                BentoCard(
+                    modifier = Modifier.weight(1.2f).fillMaxWidth(),
+                    gradient = SpeedGrad
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text("سرعة النت", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text("3.3", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Black)
+                            Text(" م/ثا", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 6.dp))
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.ArrowUpward, contentDescription = null, tint = Color(0xFFFDE047), modifier = Modifier.size(16.dp))
+                            Text(" 59.3 م/ثا", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                // الأزرار السفلية (Bridge وقياس السرعة)
+                Row(
+                    modifier = Modifier.weight(0.4f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    BentoCard(modifier = Modifier.weight(1f).fillMaxHeight(), gradient = SpeedGrad, isButton = true) {
+                        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(Icons.Default.Settings, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                            Text("Bridge", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    BentoCard(modifier = Modifier.weight(1f).fillMaxHeight(), gradient = SpeedGrad, isButton = true) {
+                        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(Icons.Default.Speed, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                            Text("قياس السرعة", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
         }
-        if (list.size > 8) {
-            TextButton(onClick = { expanded = !expanded }) {
-                Text(if (expanded) "عرض أقل" else "عرض الكل (${list.size})")
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // شريط وقت الشبكة
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Brush.horizontalGradient(GreyGrad)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("وقت الشبكة: 04:41:28 11-12-2026", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+
+        Spacer(modifier = Modifier.height(40.dp))
+
+        // قسم البحث عن المشاكل
+        Box(
+            modifier = Modifier.fillMaxWidth().height(150.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            // الدائرة الزرقاء (خلفية)
+            Box(
+                modifier = Modifier
+                    .size(120.dp)
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(Color(0xFF1E3A8A), Color(0xFF3B82F6))))
+                    .border(4.dp, Color.White, CircleShape)
+            )
+            // النص العريض
+            Text(
+                "البحث عن المشاكل",
+                color = Color.White,
+                fontSize = 26.sp,
+                fontWeight = FontWeight.Black,
+                modifier = Modifier.shadow(10.dp, CircleShape)
+            )
+            // أيقونة البحث الكبيرة
+            Icon(
+                Icons.Default.Search,
+                contentDescription = null,
+                tint = Color.Black,
+                modifier = Modifier.size(48.dp).align(Alignment.Center).offset(x = 70.dp, y = 40.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        // الشبكة السفلية (الهوتسبوت والبرودباند)
+        Row(
+            modifier = Modifier.fillMaxWidth().height(140.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // الأكتف
+            Card(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFF3E8FF))
+            ) {
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(modifier = Modifier.size(50.dp).clip(CircleShape).background(Color(0xFF3B82F6)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.PhoneAndroid, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text("الأكتف", color = Color(0xFF1E293B), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("24", color = Color(0xFF1E293B), fontSize = 16.sp, fontWeight = FontWeight.Black)
+                }
+            }
+            // البرودباند
+            Card(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White)
+            ) {
+                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(modifier = Modifier.size(50.dp).clip(CircleShape).background(Color(0xFF3B82F6)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.Router, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text("البرودباند", color = Color(0xFF1E293B), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("190 من 294", color = Color(0xFF64748B), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
+        
+        Spacer(modifier = Modifier.height(100.dp)) // مسافة لشريط التنقل
+    }
+}
+
+@Composable
+fun BentoCard(
+    modifier: Modifier,
+    gradient: List<Color>,
+    isButton: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(Brush.linearGradient(gradient))
+    ) {
+        content()
     }
 }
