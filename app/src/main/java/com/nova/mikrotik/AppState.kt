@@ -23,6 +23,9 @@ class AppState(app: Application) : AndroidViewModel(app) {
     private val dashes = HashMap<Long, DashState>()
     fun dash(id: Long): DashState = dashes.getOrPut(id) { DashState() }
 
+    /** طلب انتقال إلى تبويب (من بطاقات الرئيسية). يستهلكه NovaApp. */
+    var goTo by mutableStateOf<Int?>(null)
+
     var editorOpen by mutableStateOf(false)
         private set
     var editing by mutableStateOf<RouterCfg?>(null)
