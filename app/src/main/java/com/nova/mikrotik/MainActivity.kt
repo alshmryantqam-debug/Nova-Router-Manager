@@ -87,6 +87,9 @@ fun NovaApp(app: AppState) {
         delay(1000)
         splash = false
     }
+    LaunchedEffect(app.goTo) {
+        app.goTo?.let { tab = it; app.goTo = null }
+    }
 
     Box(Modifier.fillMaxSize()) {
         Scaffold(
