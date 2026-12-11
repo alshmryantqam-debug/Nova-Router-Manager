@@ -34,7 +34,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Dp
@@ -105,6 +108,10 @@ class DashState {
     var volt by mutableStateOf<Double?>(null)
         private set
     var updatedAt by mutableStateOf("")
+        private set
+    var pppTotal by mutableStateOf<Int?>(null)
+        private set
+    var hsUsers by mutableStateOf<Int?>(null)
         private set
 
     private var lastAt = 0L
@@ -195,6 +202,8 @@ class DashState {
             if (tick++ % 5 == 0) {
                 hotspot = safe { api.count("ip/hotspot/active") }
                 ppp = safe { api.count("ppp/active") }
+                pppTotal = safe { api.count("ppp/secret") }
+                hsUsers = safe { api.count("ip/hotspot/user") }
                 readHealth(api)
             }
             updatedAt = timeFmt.format(Date())
@@ -249,6 +258,7 @@ fun DashboardScreen(app: AppState) {
             } else {
                 Bento(ds)
                 StatusPill(ds)
+                HomeSection(app, api, ds)
                 TrafficCard(ds)
                 MemoryCard(ds)
                 InterfacesCard(ds)
@@ -523,20 +533,15 @@ private fun Bento(ds: DashState) {
                     }
                 }
                 val (rv, ru) = bitsParts(cur?.rx ?: 0.0)
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Num(
-                        rv,
-                        style = TextStyle(fontSize = 30.sp, lineHeight = 36.sp, fontWeight = FontWeight.Light),
-                        color = Color.White
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Num(
-                        ru,
-                        modifier = Modifier.padding(bottom = 5.dp),
-                        style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium),
-                        color = Color(0xFFCFE0FF)
-                    )
-                }
+                Text(
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(fontSize = 30.sp, fontWeight = FontWeight.Light)) { append(rv) }
+                        append(" ")
+                        withStyle(SpanStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color(0xFFCFE0FF))) { append(ru) }
+                    },
+                    color = Color.White,
+                    style = TextStyle(textDirection = TextDirection.Ltr, lineHeight = 36.sp)
+                )
                 val (tv, tu) = bitsParts(cur?.tx ?: 0.0)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.ArrowUpward, null, Modifier.size(14.dp), tint = Gold1)
