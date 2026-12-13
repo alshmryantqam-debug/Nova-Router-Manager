@@ -4,19 +4,33 @@ plugins {
 }
 
 android {
-    namespace = "com.saifnet.routermanager"
+    namespace = "net.saif.nova"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.saifnet.routermanager"
+        applicationId = "net.saif.nova"
         minSdk = 24
         targetSdk = 34
-        versionCode = 800
-        versionName = "8.0.0-Ultimate"
+        versionCode = 801
+        versionName = "8.0.1"
+    }
+
+    signingConfigs {
+        create("release") {
+            val storePath = System.getenv("ANDROID_KEYSTORE_PATH")
+            val storePasswordValue = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            val keyAliasValue = System.getenv("ANDROID_KEY_ALIAS")
+            val keyPasswordValue = System.getenv("ANDROID_KEY_PASSWORD")
+            if (!storePath.isNullOrBlank()) storeFile = file(storePath)
+            if (!storePasswordValue.isNullOrBlank()) storePassword = storePasswordValue
+            if (!keyAliasValue.isNullOrBlank()) keyAlias = keyAliasValue
+            if (!keyPasswordValue.isNullOrBlank()) keyPassword = keyPasswordValue
+        }
     }
 
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
