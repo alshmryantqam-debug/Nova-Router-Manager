@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "net.saif.nova"
+    namespace = "com.saifnet.routermanager"
     compileSdk = 34
 
     defaultConfig {
