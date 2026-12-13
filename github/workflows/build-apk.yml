@@ -1,9 +1,7 @@
-name: Build Nova v8.0 Ultimate APK
+name: Auto-Unzip & Build Nova APK
 
 on:
   push:
-    branches: [ main, master ]
-  pull_request:
     branches: [ main, master ]
   workflow_dispatch:
 
@@ -17,6 +15,45 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Find and extract latest ZIP
+        id: extract
+        run: |
+          set -e
+          ZIP_FILE=""
+          LATEST_TS=0
+          for f in *.zip; do
+            [ -f "$f" ] || continue
+            TS=$(git log -1 --format="%ct" -- "$f" 2>/dev/null || echo 0)
+            if [ "$TS" -ge "$LATEST_TS" ]; then
+              LATEST_TS="$TS"
+              ZIP_FILE="$f"
+            fi
+          done
+
+          if [ -n "$ZIP_FILE" ]; then
+            echo "Extracting: $ZIP_FILE"
+            rm -rf build_src
+            mkdir -p build_src
+            unzip -qo "$ZIP_FILE" -d build_src
+            SETTINGS=$(find build_src -maxdepth 3 \( -name 'settings.gradle.kts' -o -name 'settings.gradle' \) | head -n 1)
+            if [ -z "$SETTINGS" ]; then
+              echo "ERROR: settings.gradle.kts not found inside $ZIP_FILE"
+              exit 1
+            fi
+            PROJ_DIR=$(dirname "$SETTINGS")
+            BASE_NAME="${ZIP_FILE%.zip}"
+          else
+            echo "No ZIP found, building from repository root"
+            PROJ_DIR="."
+            BASE_NAME="Nova-v8.0-Ultimate"
+          fi
+
+          echo "Building from: $PROJ_DIR"
+          echo "proj_dir=$PROJ_DIR" >> "$GITHUB_OUTPUT"
+          echo "apk_name=$BASE_NAME" >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -29,34 +66,34 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --stacktrace
-
-      - name: Build Release APK (Unsigned)
-        run: gradle assembleRelease --stacktrace
+      - name: Build Debug & Release APKs
+        working-directory: ${{ steps.extract.outputs.proj_dir }}
+        run: |
+          gradle assembleDebug --stacktrace
+          gradle assembleRelease --stacktrace
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Nova-v8.0-Ultimate-Debug-APK
-          path: app/build/outputs/apk/debug/*.apk
+          name: ${{ steps.extract.outputs.apk_name }}-Debug-APK
+          path: ${{ steps.extract.outputs.proj_dir }}/app/build/outputs/apk/debug/*.apk
           retention-days: 30
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Nova-v8.0-Ultimate-Release-APK
-          path: app/build/outputs/apk/release/*.apk
+          name: ${{ steps.extract.outputs.apk_name }}-Release-APK
+          path: ${{ steps.extract.outputs.proj_dir }}/app/build/outputs/apk/release/*.apk
           retention-days: 30
 
       - name: Publish APK to GitHub Releases
-        if: github.event_name != 'pull_request'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          APK_FILE=$(ls app/build/outputs/apk/debug/*.apk | head -n 1)
-          cp "$APK_FILE" Nova-v8.0-Ultimate.apk
-          gh release create "nova-v8-build-${{ github.run_number }}" Nova-v8.0-Ultimate.apk \
-            --title "Nova v8.0 Ultimate (Build ${{ github.run_number }})" \
-            --notes "Nova v8.0 Ultimate — Phosphor Filled Icons, Film-Grain Luxury UI, Per-Subscriber Live Speed & Bulk Actions, 3-Min Traffic Modal, Async Push API, SQLite Router-Sync, SNMP Towers, Offline QR & Sham Cash Parser"
+          APK_FILE=$(ls "${{ steps.extract.outputs.proj_dir }}"/app/build/outputs/apk/debug/*.apk | head -n 1)
+          OUT_NAME="${{ steps.extract.outputs.apk_name }}.apk"
+          cp "$APK_FILE" "$OUT_NAME"
+          gh release create "nova-build-${{ github.run_number }}" "$OUT_NAME" \
+            --title "${{ steps.extract.outputs.apk_name }} (Build ${{ github.run_number }})" \
+            --notes "تم البناء تلقائياً من ملف ZIP عبر GitHub Actions"
