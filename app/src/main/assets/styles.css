@@ -543,3 +543,11 @@ pre{font-family:ui-monospace,monospace;font-size:12px;direction:ltr;text-align:l
 .sub-speeds small{font-size:9px;color:var(--muted);margin-right:4px}
 @media(max-width:370px){.ppp-kpis{gap:5px}.ppp-kpis>div{padding:8px 5px}.ppp-kpis b{font-size:17px}.ppp-kpis small{font-size:8px}}
 body[data-theme="daylight"] .ppp-overview{border-color:rgba(180,83,9,.2);box-shadow:0 14px 28px -22px rgba(15,23,42,.22)}
+
+/* Whole-network live latency tile */
+.ping-card{position:relative;display:flex;flex-direction:column;justify-content:center;gap:4px;overflow:hidden}
+.ping-card:after{content:"";position:absolute;inset:auto -24px -35px auto;width:92px;height:92px;border-radius:50%;border:1px solid rgba(95,210,170,.2);box-shadow:0 0 0 10px rgba(95,210,170,.035),0 0 0 22px rgba(95,210,170,.025);pointer-events:none}
+.ping-card #volt{font-size:clamp(22px,6vw,30px);font-variant-numeric:tabular-nums;direction:ltr;text-align:right;line-height:1.15}
+.ping-card #pingstate{font-size:10px;color:var(--muted)}
+.ping-card.ping-good #volt{color:#55d6a0;text-shadow:0 0 18px rgba(85,214,160,.18)}
+.ping-card.ping-bad #volt{color:#ffb45e}
