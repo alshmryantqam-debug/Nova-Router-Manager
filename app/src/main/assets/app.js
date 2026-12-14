@@ -671,7 +671,7 @@
   const rateBps = raw => {
     const m = String(raw || '').trim().match(/^([0-9.]+)\s*([kmg]?)/i);
     if (!m) return 0;
-    const u = (m[2] || '').toLowerCase();
+    const u = (m[2] || 'k').toLowerCase();
     return +m[1] * (u === 'g' ? 1e9 : u === 'm' ? 1e6 : u === 'k' ? 1e3 : 1);
   };
   const subscriberRateLimit = profile => {
@@ -681,7 +681,7 @@
   const speedGauge = (rx, tx, profile, connected) => {
     const cap = subscriberRateLimit(profile);
     const raw = String(profile || '').trim().match(/([0-9]+(?:\.[0-9]+)?)\s*([kmg])?/i);
-    const namedMbps = raw ? (+raw[1] * ((raw[2]||'m').toLowerCase()==='g'?1000:(raw[2]||'m').toLowerCase()==='k'?1/1024:1)) : 0;
+    const namedMbps = raw ? (+raw[1] * ((raw[2]||'k').toLowerCase()==='g'?1000:(raw[2]||'k').toLowerCase()==='k'?1/1024:1)) : 0;
     const planMbps = cap.down > 0 ? cap.down / 1e6 : namedMbps;
     const currentMbps = Math.max(0, rx / 1e6);
     const ratio = connected && planMbps > 0 ? Math.min(1, Math.max(.05, currentMbps / planMbps)) : 0;
