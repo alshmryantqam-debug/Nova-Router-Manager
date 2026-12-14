@@ -1002,7 +1002,7 @@
     } else if (toolTab == 'gamevip') {
       const vipRows = fwRows.filter(x => x.list === 'NOVA_GAMING_VIP');
       const vipIps = new Set(vipRows.map(x => String(x.address || '').split('/')[0]));
-      const activePpp = (Array.isArray(R.act) ? R.act : []).filter(x => x.name && x.address && /^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(String(x.address).split('/')[0]));
+      const activePpp = (Array.isArray(R.act) ? R.act : []).filter(x => x.name && x.address && /^\d{1,3}(?:\.\d{1,3}){3}$/.test(String(x.address).split('/')[0]));
       body = `<div class="box gamevip-head"><h3>🎮 أولوية الألعاب — PPPoE فقط</h3><p>تسجيل عنوان IP الحالي للمشترك في قائمة <bdi>NOVA_GAMING_VIP</bdi>. هذه القائمة تصنيف فقط؛ لا تغيّر التوجيه أو السرعة وحدها.</p><div class="gamevip-note">تُضاف عناوين الجلسات النشطة فقط. عند إعادة اتصال PPPoE قد يتغير IP، لذلك راجع القائمة بعد تغيّر العنوان.</div></div>` +
         (activePpp.map(x => { const ip = String(x.address).split('/')[0], exists = vipIps.has(ip); return `<div class="pc ${exists ? 'g' : 'b'}">${avi('game', x.name)}<div class="i"><b>${esc(x.name)}</b><small><bdi>${esc(ip)}</bdi> • ${esc(x.service || 'PPPoE')}</small></div><button class="ch ${exists ? 'r' : 'g'}" data-a="${exists ? 'gameVipDel' : 'gameVipAdd'}" data-ip="${esc(ip)}" data-name="${esc(x.name)}" ${exists ? '' : ''}>${exists ? 'إزالة' : 'إضافة VIP'}</button></div>`; }).join('') || '<div class="em">لا توجد جلسات PPPoE نشطة بعناوين صالحة حالياً</div>') +
         `<div class="box"><h3>العناوين المصنّفة حالياً (${vipRows.length})</h3>${vipRows.map(x => `<div class="pc g"><div class="i"><bdi>${esc(x.address || '')}</bdi><small>${esc(x.comment || '')}</small></div><button class="ch r" data-a="gameVipDel" data-ip="${esc(String(x.address || '').split('/')[0])}">إزالة</button></div>`).join('') || '<div class="em">قائمة الألعاب فارغة</div>'}</div>` +
@@ -1263,7 +1263,7 @@
   const pingMs = row => {
     const raw=String(row&&row.time||'').trim().toLowerCase();
     if(!raw||/timeout|timed out|unreachable|no route/i.test(raw))return null;
-    const sec=raw.match(/(\\d+(?:\\.\\d+)?)s(?!m)/),ms=raw.match(/(\\d+(?:\\.\\d+)?)ms/),us=raw.match(/(\\d+(?:\\.\\d+)?)us/);
+    const sec=raw.match(/(\d+(?:\.\d+)?)s(?!m)/),ms=raw.match(/(\d+(?:\.\d+)?)ms/),us=raw.match(/(\d+(?:\.\d+)?)us/);
     if(sec||ms||us)return (sec?+sec[1]*1000:0)+(ms?+ms[1]:0)+(us?+us[1]/1000:0);
     const n=parseFloat(raw.replace(',','.'));return Number.isFinite(n)?n:null;
   };
@@ -1762,7 +1762,7 @@
     if (a == 'qtox') { try { await api('PATCH', 'queue/simple/' + btn.dataset.id, { disabled: btn.dataset.d == 'true' ? 'false' : 'true' }); loadToolsSub(); } catch (ex) { toast(errAr(ex.message)); } return; }
     if (a == 'gameVipAdd' || a == 'gameVipDel') {
       const ip = String(btn.dataset.ip || '').trim();
-      if (!/^(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)(?:\\.(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)){3}$/.test(ip)) { toast('عنوان IP غير صالح'); return; }
+      if (!/^(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(ip)) { toast('عنوان IP غير صالح'); return; }
       try {
         if (a == 'gameVipAdd') {
           const existing = (await api('GET', 'ip/firewall/address-list')).find(x => x.list === 'NOVA_GAMING_VIP' && String(x.address || '').split('/')[0] === ip);
