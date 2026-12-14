@@ -474,3 +474,39 @@ pre{font-family:ui-monospace,monospace;font-size:12px;direction:ltr;text-align:l
 .command-grid button:active{transform:scale(.97)}
 .command-grid.main button{min-height:78px;background:linear-gradient(145deg,rgba(212,175,106,.16),var(--surf1));border-color:rgba(212,175,106,.36)}
 @media(max-width:370px){.subscriber-card.nova-sub-card{gap:7px;padding:10px 8px}.nova-sub-card .sub-gauge-wrap{width:64px;flex-basis:64px}.nova-sub-card .sub-left{width:36px;flex-basis:36px}.nova-sub-card .sub-menu-btn{width:31px;height:31px}.nova-sub-card .sub-identity>b{font-size:13px}.command-grid{gap:6px}}
+
+
+/* NOVA PULSE RADAR — field diagnostics */
+.pulse-lab{color:var(--tx);direction:rtl}
+.pulse-title{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0 14px}
+.pulse-title h2{margin:5px 0;font-size:19px}
+.pulse-title p{margin:0;color:var(--muted);font-size:11px}
+.pulse-title bdi{direction:ltr;unicode-bidi:isolate}
+.pulse-gauge{--pulse:0;--pulse-color:#D4AF6A;width:104px;height:104px;flex:0 0 104px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at center,var(--surf2) 57%,transparent 59%),conic-gradient(from -90deg,var(--pulse-color) calc(var(--pulse)*1turn),#273142 0);box-shadow:0 0 22px color-mix(in srgb,var(--pulse-color) 22%,transparent),inset 0 0 0 1px #ffffff12;position:relative}
+.pulse-gauge:before{content:"";position:absolute;inset:7px;border:1px dashed #64748b55;border-radius:50%}
+.pulse-gauge>div{display:flex;flex-direction:column;align-items:center;line-height:1.15}
+.pulse-gauge b{font:800 23px ui-monospace,monospace;color:var(--tx)}
+.pulse-gauge small{font-size:9px;color:var(--muted);letter-spacing:1px}
+.pulse-route{display:grid;grid-template-columns:1fr .8fr 1fr .8fr 1fr;align-items:center;gap:4px;background:linear-gradient(145deg,#111722,#0b0f17);border:1px solid #d4af6a26;border-radius:17px;padding:12px 8px;margin:4px 0 12px}
+.pulse-node{display:flex;flex-direction:column;align-items:center;text-align:center;min-width:0;gap:3px}
+.pulse-node>i{font-style:normal;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#e2be6b;background:#d4af6a18;border:1px solid #d4af6a55;font-size:17px}
+.pulse-node>b{font-size:10px;white-space:nowrap}
+.pulse-node>small{font-size:8px;color:var(--muted);direction:ltr;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.pulse-link{display:flex;flex-direction:column;align-items:center;gap:7px;min-width:0}
+.pulse-link>b{font:700 9px ui-monospace,monospace;color:#e2be6b;white-space:nowrap}
+.pulse-link>i{height:2px;width:100%;background:#3a4659;position:relative;overflow:hidden;border-radius:4px}
+.pulse-link>i.flow:after{content:"";position:absolute;inset:0 auto 0 -45%;width:45%;background:linear-gradient(90deg,transparent,#e2be6b,transparent);animation:pulseFlow 1s linear infinite}
+.pulse-link.wan>b{color:#60c8d8}
+.pulse-link.wan>i.flow:after{background:linear-gradient(90deg,transparent,#60c8d8,transparent)}
+@keyframes pulseFlow{to{left:110%}}
+.pulse-verdict{border:1px solid #d4af6a35;background:#d4af6a10;border-radius:12px;padding:11px 12px;margin-bottom:10px;font-size:12px;font-weight:800;color:#e2be6b}
+.pulse-verdict span{font-size:10px;color:var(--muted);font-weight:500}
+.pulse-verdict.good{border-color:#10b98155;background:#10b98112;color:#34d399}
+.pulse-verdict.bad{border-color:#ef444455;background:#ef444412;color:#fb7185}
+.pulse-chart .latency-bars{min-height:120px;align-items:flex-end}
+.pulse-chart .latency-sample{min-width:0;flex:1}
+.pulse-chart .latency-sample b{font:700 10px ui-monospace,monospace}
+.pulse-chart .latency-sample i{min-height:7px;border-radius:7px 7px 3px 3px}
+.pulse-controls{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.pulse-controls .bt{font-size:11px}
+@media(max-width:370px){.pulse-title h2{font-size:16px}.pulse-gauge{width:88px;height:88px;flex-basis:88px}.pulse-route{padding:9px 5px;gap:2px}.pulse-node>b{font-size:9px}.pulse-node>small{font-size:7px}.pulse-link>b{font-size:8px}}
