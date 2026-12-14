@@ -571,3 +571,11 @@ body[data-theme="daylight"] .ppp-overview{border-color:rgba(180,83,9,.2);box-sha
 .tower-chip.alarm span,.tower-chip.alarm small{color:var(--er)}
 @keyframes tower-alert{50%{box-shadow:0 0 0 4px rgba(239,106,90,.09),0 0 18px rgba(239,106,90,.16)}}
 .vip-card-preview{width:100%;height:auto;border-radius:15px;border:1px solid rgba(212,175,106,.35);display:block}
+
+
+/* NOVA Gaming VIP — PPPoE-only controls */
+.gamevip-head{border:1px solid rgba(212,175,106,.22);background:linear-gradient(145deg,rgba(212,175,106,.09),var(--surf1))}
+.gamevip-head h3{margin:0 0 9px;color:var(--g1);font-size:15px}
+.gamevip-head p{margin:0 0 10px;color:var(--muted);font-size:11px;line-height:1.8}
+.gamevip-head bdi{direction:ltr;unicode-bidi:isolate;color:var(--g1);font-weight:800}
+.gamevip-note{padding:10px 11px;border-radius:12px;background:rgba(212,175,106,.09);border:1px solid rgba(212,175,106,.16);color:var(--text);font-size:10px;line-height:1.8}
