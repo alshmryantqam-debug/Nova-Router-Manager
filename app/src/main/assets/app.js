@@ -448,7 +448,7 @@
     if (!R.on || useDemo && netPingBusy || netPingBusy) return;
     netPingBusy = true;
     try {
-      const result = await api('POST', 'ping', { address: '1.1.1.1', count: 1 });
+      const result = await api('POST', 'ping', { address: '8.8.8.8', count: 1 });
       const rows = Array.isArray(result) ? result : (result ? [result] : []);
       const times = rows.map(x => {
         const raw = String(x.time || x['avg-rtt'] || '').trim();
