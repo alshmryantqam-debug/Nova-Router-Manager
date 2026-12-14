@@ -396,6 +396,7 @@
   async function loadToolsSub() {
     try {
       if (toolTab == 'queues') queueRows = await api('GET', 'queue/simple').catch(() => []);
+      if (toolTab == 'gamevip') fwRows = await api('GET', 'ip/firewall/address-list').catch(() => []);
       if (toolTab == 'dhcp') dhcpRows = await api('GET', 'ip/dhcp-server/lease').catch(() => []);
       if (toolTab == 'wg') wgRows = await api('GET', 'interface/wireguard/peers').catch(() => []);
       if (toolTab == 'fw') fwRows = await api('GET', 'ip/firewall/address-list').catch(() => []);
@@ -980,7 +981,7 @@
 
   /* TOOLS & CLI, AUTONOMOUS BRAIN, WHATSAPP, BACKUP, UM, NOTIF/SECURITY, ROUTERS */
   function toolsPage() {
-    const tTabs = [['torch', 'تورش'], ['cli', 'الطرفية CLI'], ['ping', 'Ping'], ['queues', 'الكيو'], ['dhcp', 'DHCP'], ['fw', 'الجدار'], ['wg', 'WireGuard'], ['logs', 'السجل'], ['sys', 'النظام']];
+    const tTabs = [['torch', 'تورش'], ['cli', 'الطرفية CLI'], ['ping', 'Ping'], ['queues', 'الكيو'], ['gamevip', 'أولوية الألعاب'], ['dhcp', 'DHCP'], ['fw', 'الجدار'], ['wg', 'WireGuard'], ['logs', 'السجل'], ['sys', 'النظام']];
     let body = '';
     if (toolTab == 'torch') {
       const selIf = C.wan || (R.ifs[0] && R.ifs[0].name) || 'ether1';
@@ -998,6 +999,14 @@
         <button class="tcard" data-a="trf">${ic('chart')}<div><b>حركة الإنترنت المباشرة</b><small>مخطط آخر 3 دقائق وأنشط الواجهات</small></div></button>`;
     } else if (toolTab == 'queues') {
       body = queueRows.map(q => `<div class="pc ${q.disabled == 'true' ? 'o' : 'g'}">${avi('gauge', q.name)}<div class="i"><b>${esc(q.name)}</b><small>${esc(q.target || '')} • ${esc(q['max-limit'] || '')} • ${esc(q.rate || '')}</small></div><button class="ch" data-a="qtox" data-id="${esc(q['.id'])}" data-d="${q.disabled}">${q.disabled == 'true' ? 'تفعيل' : 'تعطيل'}</button></div>`).join('') || '<div class="em">لا توجد Queues</div>';
+    } else if (toolTab == 'gamevip') {
+      const vipRows = fwRows.filter(x => x.list === 'NOVA_GAMING_VIP');
+      const vipIps = new Set(vipRows.map(x => String(x.address || '').split('/')[0]));
+      const activePpp = (Array.isArray(R.act) ? R.act : []).filter(x => x.name && x.address && /^\\d{1,3}(?:\\.\\d{1,3}){3}$/.test(String(x.address).split('/')[0]));
+      body = `<div class="box gamevip-head"><h3>🎮 أولوية الألعاب — PPPoE فقط</h3><p>تسجيل عنوان IP الحالي للمشترك في قائمة <bdi>NOVA_GAMING_VIP</bdi>. هذه القائمة تصنيف فقط؛ لا تغيّر التوجيه أو السرعة وحدها.</p><div class="gamevip-note">تُضاف عناوين الجلسات النشطة فقط. عند إعادة اتصال PPPoE قد يتغير IP، لذلك راجع القائمة بعد تغيّر العنوان.</div></div>` +
+        (activePpp.map(x => { const ip = String(x.address).split('/')[0], exists = vipIps.has(ip); return `<div class="pc ${exists ? 'g' : 'b'}">${avi('game', x.name)}<div class="i"><b>${esc(x.name)}</b><small><bdi>${esc(ip)}</bdi> • ${esc(x.service || 'PPPoE')}</small></div><button class="ch ${exists ? 'r' : 'g'}" data-a="${exists ? 'gameVipDel' : 'gameVipAdd'}" data-ip="${esc(ip)}" data-name="${esc(x.name)}" ${exists ? '' : ''}>${exists ? 'إزالة' : 'إضافة VIP'}</button></div>`; }).join('') || '<div class="em">لا توجد جلسات PPPoE نشطة بعناوين صالحة حالياً</div>') +
+        `<div class="box"><h3>العناوين المصنّفة حالياً (${vipRows.length})</h3>${vipRows.map(x => `<div class="pc g"><div class="i"><bdi>${esc(x.address || '')}</bdi><small>${esc(x.comment || '')}</small></div><button class="ch r" data-a="gameVipDel" data-ip="${esc(String(x.address || '').split('/')[0])}">إزالة</button></div>`).join('') || '<div class="em">قائمة الألعاب فارغة</div>'}</div>` +
+        `<div class="box gamevip-head"><h3>⚡ تجاوز السرعة المؤقت</h3><p>لم أفعّل إنشاء Simple Queue ثابت فوق Dynamic PPP queues تلقائياً؛ ترتيبها قد يمنع التجاوز أو يسبب تضارباً مع Queue/PCC الحالية.</p><div class="gamevip-note">سيُفتح التحكم بعد فحص ترتيب الكيو الفعلي والبروفايلات ومطابقة IP/Target، ثم إضافة مؤقت واسترجاع موثّق. لا توجد تغييرات سرعة مخفية الآن.</div></div>`;
     } else if (toolTab == 'dhcp') {
       body = dhcpRows.slice(0, lim).map(l => `<div class="pc ${l.status == 'bound' ? 'g' : 'o'}">${avt(l['host-name'] || l.address)}<div class="i"><b>${esc(l['host-name'] || l.address)}</b><small>${esc(l.address)} • ${esc(l['mac-address'] || '')}</small></div><div style="display:flex;gap:5px">${l.dynamic == 'true' ? `<button class="ch" data-a="mkstat" data-id="${esc(l['.id'])}">تثبيت</button>` : '<span class="ch g">ثابت</span>'}<button class="ch r" data-a="fwblock" data-ip="${esc(l.address)}">حظر</button></div></div>`).join('') || '<div class="em">لا توجد أجهزة</div>';
     } else if (toolTab == 'fw') {
@@ -1751,6 +1760,27 @@
     if (a == 'pingq') { if ($('#pa')) $('#pa').value = btn.dataset.v; }
     if (a == 'ping' || a == 'pingq' || a == 'pingip') { const host = a == 'pingip' ? btn.dataset.ip : ($('#pa') ? $('#pa').value.trim() : '8.8.8.8'); if (!host) return; toast('Ping ' + host + '…'); try { const res = await api('POST', 'ping', { address: host, count: '4' }); pingOut = (Array.isArray(res) ? res : []).map((r, i) => `#${i + 1} ${r.host || host}  time=${r.time || 'timeout'}  ttl=${r.ttl || '-'}`).join('\n'); if (a == 'pingip') sheet(`<h2>Ping ${esc(host)}</h2><pre>${esc(pingOut)}</pre><button class="bt pr" data-a="close">إغلاق</button>`); else render(); } catch (ex) { toast(errAr(ex.message)); } return; }
     if (a == 'qtox') { try { await api('PATCH', 'queue/simple/' + btn.dataset.id, { disabled: btn.dataset.d == 'true' ? 'false' : 'true' }); loadToolsSub(); } catch (ex) { toast(errAr(ex.message)); } return; }
+    if (a == 'gameVipAdd' || a == 'gameVipDel') {
+      const ip = String(btn.dataset.ip || '').trim();
+      if (!/^(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)(?:\\.(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)){3}$/.test(ip)) { toast('عنوان IP غير صالح'); return; }
+      try {
+        if (a == 'gameVipAdd') {
+          const existing = (await api('GET', 'ip/firewall/address-list')).find(x => x.list === 'NOVA_GAMING_VIP' && String(x.address || '').split('/')[0] === ip);
+          if (!existing) await api('PUT', 'ip/firewall/address-list', { list: 'NOVA_GAMING_VIP', address: ip, comment: 'NOVA Gaming VIP • PPPoE ' + String(btn.dataset.name || '').slice(0, 40) });
+        } else {
+          const rows = await api('GET', 'ip/firewall/address-list');
+          const matches = rows.filter(x => x.list === 'NOVA_GAMING_VIP' && String(x.address || '').split('/')[0] === ip);
+          for (const x of matches) await api('DELETE', 'ip/firewall/address-list/' + x['.id']);
+        }
+        const check = await api('GET', 'ip/firewall/address-list');
+        fwRows = Array.isArray(check) ? check : [];
+        const verified = fwRows.some(x => x.list === 'NOVA_GAMING_VIP' && String(x.address || '').split('/')[0] === ip);
+        if ((a === 'gameVipAdd' && verified) || (a === 'gameVipDel' && !verified)) toast(a === 'gameVipAdd' ? 'تمت إضافة عنوان PPPoE إلى قائمة الألعاب بعد التحقق' : 'تمت إزالة العنوان بعد التحقق');
+        else toast('لم يتأكد التغيير من الراوتر؛ راجع القائمة');
+        render();
+      } catch (ex) { toast(errAr(ex.message)); }
+      return;
+    }
     if (a == 'mkstat') { try { await api('POST', 'ip/dhcp-server/lease/make-static', { '.id': btn.dataset.id }); toast('تم التثبيت'); loadToolsSub(); } catch (ex) { toast(errAr(ex.message)); } return; }
     if (a == 'fwblock' || a == 'fwadd') { const ip = a == 'fwblock' ? btn.dataset.ip : ($('#fwip') ? $('#fwip').value.trim() : ''); if (!ip) return; try { await api('PUT', 'ip/firewall/address-list', { list: 'NOVA_BLOCKED', address: ip, comment: 'حظر Nova v8' }); toast('تم حظر ' + ip); if (toolTab == 'fw') loadToolsSub(); } catch (ex) { toast(errAr(ex.message)); } return; }
     if (a == 'fwdel') { try { await api('DELETE', 'ip/firewall/address-list/' + btn.dataset.id); loadToolsSub(); } catch (ex) { toast(errAr(ex.message)); } return; }
