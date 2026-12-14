@@ -995,7 +995,16 @@
         <input class="in" id="cliin" style="direction:ltr;font-family:monospace" placeholder="/ip address print">
         <button class="bt pr" data-a="clirun">${ic('term')} تنفيذ الأمر</button></div>`;
     } else if (toolTab == 'ping') {
-      body = `<div class="box"><h3>Ping من الراوتر</h3><input class="in" id="pa" value="8.8.8.8" style="direction:ltr"><div class="tools2">${['8.8.8.8', '1.1.1.1', 'google.com', '192.168.100.1'].map(h => `<button class="ch" data-a="pingq" data-v="${h}">${h}</button>`).join('')}</div><button class="bt pr" data-a="ping">${ic('act')} ابدأ الفحص</button>${pingOut ? `<pre>${esc(pingOut)}</pre>` : ''}</div>
+      const pingHost = $('#pa') ? $('#pa').value.trim() : '8.8.8.8';
+      const pingTimes = (pingOut.match(/time=([0-9.]+)\\s*ms/gi) || []).map(x => parseFloat(x.match(/[0-9.]+/)[0])).filter(Number.isFinite);
+      const pingAvg = pingTimes.length ? (pingTimes.reduce((a,b) => a+b,0)/pingTimes.length).toFixed(1) : '';
+      const pingState = !pingOut ? 'بانتظار الفحص' : pingTimes.length ? 'الاتصال مستقر' : 'لا توجد استجابة';
+      body = `<div class="ping-hero">
+          <div class="ping-caption"><span>بنج</span><bdi>${esc(pingHost || '8.8.8.8')}</bdi></div>
+          <div class="ping-main"><span class="ping-mark"><i></i><i></i><i></i></span><strong>${pingAvg || '—'}</strong><small>${pingAvg ? 'ms' : 'مللي ثانية'}</small></div>
+          <div class="ping-state">${pingState}</div>
+        </div>
+        <div class="box ping-controls"><h3>فحص الاتصال من الراوتر</h3><input class="in" id="pa" value="${esc(pingHost || '8.8.8.8')}" style="direction:ltr"><div class="tools2">${['8.8.8.8', '1.1.1.1', 'google.com', '192.168.100.1'].map(h => `<button class="ch" data-a="pingq" data-v="${h}">${h}</button>`).join('')}</div><button class="bt pr" data-a="ping">${ic('act')} ابدأ الفحص</button>${pingOut ? `<pre>${esc(pingOut)}</pre>` : ''}</div>
         <button class="tcard" data-a="trf">${ic('chart')}<div><b>حركة الإنترنت المباشرة</b><small>مخطط آخر 3 دقائق وأنشط الواجهات</small></div></button>`;
     } else if (toolTab == 'queues') {
       body = queueRows.map(q => `<div class="pc ${q.disabled == 'true' ? 'o' : 'g'}">${avi('gauge', q.name)}<div class="i"><b>${esc(q.name)}</b><small>${esc(q.target || '')} • ${esc(q['max-limit'] || '')} • ${esc(q.rate || '')}</small></div><button class="ch" data-a="qtox" data-id="${esc(q['.id'])}" data-d="${q.disabled}">${q.disabled == 'true' ? 'تفعيل' : 'تعطيل'}</button></div>`).join('') || '<div class="em">لا توجد Queues</div>';
