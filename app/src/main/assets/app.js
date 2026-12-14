@@ -709,7 +709,7 @@
         <div class="i sub-identity"><b>${esc(x.name)}</b><small>${esc(x.profile||'default')} • ${a?'متصل منذ '+fu(a.uptime):x.disabled=='true'?'الحساب موقوف':'بانتظار الاتصال'}</small>
           <div class="tg"><span class="ch">${esc(x.profile||'default')}</span><span class="ch ${c}">${x.disabled=='true'?'معطّل':a?'متصل':'غير متصل'}</span>${paid?'<span class="ch paid-chip">$ مدفوع</span>':''}${e?`<span class="ch ${ex?'r':e<=d3?'o':''}">${ex?'منتهي':'ينتهي'} ${e.slice(5)}</span>`:''}${d>0&&canFinance()?`<span class="ch o">دين ${fmtN(d)}</span>`:''}</div>
           <div class="ppp-meta">${a&&a.address?`<span>IP <b dir="ltr">${esc(a.address)}</b></span>`:''}${C.ph[x.name]?`<span>هاتف <b dir="ltr">${esc(C.ph[x.name])}</b></span>`:''}${x.comment?`<span class="ppp-note">${esc(String(x.comment).split(';').slice(1).join(';').trim()||String(x.comment).split(';')[0])}</span>`:''}</div>
-          ${a&&r?`<div class="sub-speeds"><span>↓ ${(rx/1e6).toFixed(2)} Mbps</span><span>↑ ${(tx/1e6).toFixed(2)} Mbps</span><small>سرعة جلسة PPPoE</small></div>`:''}
+          ${a&&r?`<div class="sub-speeds"><span>↓ ${(tx/1e6).toFixed(2)} Mbps</span><span>↑ ${(rx/1e6).toFixed(2)} Mbps</span><small>تنزيل / رفع • واجهة PPPoE</small></div>`:''}
         </div><div class="sub-gauge-wrap">${speedGauge(rx,tx,x.profile,!!a&&x.disabled!=='true')}${a&&x.disabled!=='true'?'<span class="live-badge"><i></i>حي</span>':'<span class="live-badge offline">غير متصل</span>'}${paid?'<span class="paid-corner">$</span>':''}</div>
       </div>`;
     }).join('')+(L.length>lim?`<button class="bt" data-a="more">عرض المزيد (${L.length-lim})</button>`:'')||'<div class="em">لا نتائج</div>';
