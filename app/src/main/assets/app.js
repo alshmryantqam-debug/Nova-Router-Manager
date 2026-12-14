@@ -1215,7 +1215,7 @@
     const one=async(target,idx)=>{try{const r=await api('POST','ping',{address:target,count:'1',size:String(sizeBytes)});const row=Array.isArray(r)?r.find(x=>x.time||x.status)||r[0]:r;return pingMs(row);}catch(_){return null;}};
     const quick=async()=>{if(busyPing)return;busyPing=true;pulseLive=false;mode='quick';samples=[];wanSamples=[];draw(true);for(let i=0;i<6;i++){samples.push(await one(host,i));draw(i<5);wanSamples.push(await one('1.1.1.1',i));draw(i<5);}busyPing=false;draw(false);};
     const live=async()=>{if(busyPing&&pulseLive)return;pulseLive=true;mode='live';busyPing=true;draw(true);while(pulseLive){samples.push(await one(host,samples.length));wanSamples.push(await one('1.1.1.1',wanSamples.length));if(samples.length>24){samples.shift();wanSamples.shift();}draw(true);await sleep(500);}busyPing=false;draw(false);};
-    window.__novaPulse={stop:()=>{pulseLive=false;},live,quick,resize:n=>{sizeBytes=n;quick();}};
+    window.__novaPulse={stop:()=>{pulseLive=false;},toggle:()=>{if(pulseLive)pulseLive=false;else live();},live,quick,resize:n=>{sizeBytes=n;quick();}};
     draw(false);quick();
   }
 
@@ -1421,7 +1421,7 @@
     }
 
     /* Subscriber CRUD, 48h Grace, Sham Cash & PNG Receipts */
-    if(a=='ppinglive'){if(window.__novaPulse){if(pulseLive)window.__novaPulse.stop();else window.__novaPulse.live();}return;}
+    if(a=='ppinglive'){if(window.__novaPulse)window.__novaPulse.toggle();return;}
     if(a=='ppingsize'){if(window.__novaPulse)window.__novaPulse.resize(+btn.dataset.size===1400?1400:64);return;}
     if (a == 'pping' || a == 'ppingagain') { openLatencyCheck(btn.dataset.ip || '', btn.dataset.name || ''); return; }
     if (a == 'ppinginternet') { toast('فحص الإنترنت الخارجي من الراوتر…'); try { const res=await api('POST','ping',{address:'8.8.8.8',count:'4'}); const vals=(Array.isArray(res)?res:[]).map(pingMs).filter(v=>v!==null); const avg=vals.length?vals.reduce((x,y)=>x+y,0)/vals.length:null; sheet('<h2>مقارنة الإنترنت الخارجي</h2><div class="latency-status '+(avg!==null?'good':'bad')+'">'+(avg===null?'لا توجد استجابة من 8.8.8.8':'متوسط الإنترنت الخارجي '+avg.toFixed(1)+' ms • '+vals.length+'/4')+'</div><button class="bt pr" data-a="close">إغلاق</button>'); } catch(ex){toast(errAr(ex.message));} return; }
