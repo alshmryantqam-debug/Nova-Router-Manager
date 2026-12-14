@@ -1501,7 +1501,7 @@
     if (a == 'psave') {
       const id = btn.dataset.id, s = R.sec.find(x => x['.id'] == id); if (!s) return;
       const patch = { profile: $('#pe_prof').value, 'caller-id': $('#pe_mac').value.trim() };
-      if (canFinance()) { patch.password = $('#pe_pw').value; patch.comment = ($('#pe_exp').value ? $('#pe_exp').value + ' 23:59:59;' : '') + $('#pe_note').value.trim(); C.ph[s.name] = $('#pe_ph').value.trim(); const db = +$('#pe_debt').value || 0; if (db > 0) C.debt[s.name] = db; else delete C.debt[s.name]; sv(); }
+      if (canFinance()) { patch.password = $('#pe_pw').value; patch.comment = ($('#pe_exp').value ? $('#pe_exp').value + ' 23:59:59;' : '') + $('#pe_note').value.trim() + (isPaid(s) && !/(?:^|\\s)#paid(?:\\s|$)/i.test($('#pe_note').value) ? ' #paid' : ''); C.ph[s.name] = $('#pe_ph').value.trim(); const db = +$('#pe_debt').value || 0; if (db > 0) C.debt[s.name] = db; else delete C.debt[s.name]; sv(); }
       try { await api('PATCH', 'ppp/secret/' + id, patch); close(); toast('تم الحفظ'); LD.ppp(); } catch (ex) { toast(errAr(ex.message)); }
       return;
     }
