@@ -475,7 +475,7 @@
 
   function paintNetworkPing() {
     const label = netPing.status === 'ok' ? (netPing.ms < 35 ? 'ممتاز' : netPing.ms < 80 ? 'جيد' : netPing.ms < 150 ? 'مرتفع' : 'ضعيف') : netPing.status === 'waiting' ? 'جار القياس' : 'لا يوجد رد';
-    T('vlb', 'Ping الشبكة • عام');
+    T('vlb', 'بنج 8.8.8.8');
     T('volt', netPing.status === 'ok' ? netPing.ms.toFixed(0) + ' ms' : '—');
     T('pingstate', label);
     const card = $('.volt-card');
@@ -647,7 +647,7 @@
         </div>
         <div class="bento-col">
           <div class="row-top">
-            <div class="card volt-card ping-card rv" data-a="go" data-p="radar" aria-label="زمن استجابة الإنترنت للشبكة بالكامل"><span id="vlb">Ping الشبكة • عام</span><b id="volt">—</b><small id="pingstate">جار القياس</small></div>
+            <div class="card volt-card ping-card rv" data-a="go" data-p="radar" aria-label="بنج الإنترنت إلى 8.8.8.8"><span id="vlb">بنج 8.8.8.8</span><span class="home-ping-mark"><i></i><i></i><i></i></span><b id="volt">—</b><small id="pingstate">جار القياس</small></div>
             <div class="card temp-card rv" data-a="sysinfo"><b id="temp">—</b><span>مئوية</span></div>
           </div>
           <div class="card speed-card rv" data-a="trf"><svg class="spark" id="s2" viewBox="0 0 100 30" preserveAspectRatio="none"></svg><span id="spif">سرعة النت</span><div class="main-speed"><span id="dn">0.0</span><small>م/ثا</small></div><div class="up-speed">${ic('up')}<span id="up">0.0</span>&nbsp;م/ثا</div></div>
