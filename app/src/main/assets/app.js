@@ -668,43 +668,61 @@
     return nd;
   }
 
+  const rateBps = raw => {
+    const m = String(raw || '').trim().match(/^([0-9.]+)\\s*([kmg]?)/i);
+    if (!m) return 0;
+    const u = (m[2] || '').toLowerCase();
+    return +m[1] * (u === 'g' ? 1e9 : u === 'm' ? 1e6 : u === 'k' ? 1e3 : 1);
+  };
+  const subscriberRateLimit = profile => {
+    const p = R.pprof.find(z => z.name === profile), v = String(p && p['rate-limit'] || '').split('/');
+    return { down: rateBps(v[0]), up: rateBps(v[1] || v[0]) };
+  };
+  const speedGauge = (rx, tx, profile, connected) => {
+    const cap = subscriberRateLimit(profile);
+    const pct = Math.max(0, Math.min(100, Math.round(Math.max(cap.down ? rx/cap.down : 0, cap.up ? tx/cap.up : 0)*100)));
+    const color = !connected ? 'var(--muted)' : pct >= 85 ? 'var(--er)' : pct >= 60 ? 'var(--wn)' : 'var(--ok)';
+    const circumference = 157.08;
+    return `<div class="sub-gauge" style="--gauge-color:${color}">
+      <svg viewBox="0 0 64 64"><circle class="track" cx="32" cy="32" r="25"/><circle class="progress" cx="32" cy="32" r="25" style="stroke-dasharray:${circumference*pct/100} ${circumference}"/></svg>
+      <span class="gauge-value">${connected ? (rx/1e6).toFixed(1) : '—'}</span><small>Mbps</small><i class="gauge-dot"></i>
+      <em>${connected && cap.down ? pct+'%' : connected ? 'حي' : 'OFF'}</em>
+    </div>`;
+  };
+
   function pRows() {
     const on = new Map(R.act.map(x => [x.name, x])), td = today(), d3 = addd(td, 3), s = q.toLowerCase(), RT = {};
     R.ifs.forEach(i => { if (i.name && i.name[0] == '<') RT[i.name.replace(/^<[a-z0-9]+-/, '').replace(/>$/, '')] = i; });
-
     const SORT = {
       exp: (a, b) => (a.e || '9').localeCompare(b.e || '9'),
       name: (a, b) => a.x.name.localeCompare(b.x.name),
       on: (a, b) => (!!b.a - !!a.a) || a.x.name.localeCompare(b.x.name),
       rate: (a, b) => ((b.r ? (b.r.tx || 0) + (b.r.rx || 0) : -1) - (a.r ? (a.r.tx || 0) + (a.r.rx || 0) : -1))
     };
-
     const L = R.sec.map(x => ({ x, e: exp(x), a: on.get(x.name), d: +C.debt[x.name] || 0, r: RT[x.name] }))
       .filter(o => (F == 'all' || (F == 'on' && o.a) || (F == 'exp' && o.e && o.e < td) || (F == 'soon' && o.e && o.e >= td && o.e <= d3) || (F == 'debt' && o.d > 0) || (F == 'off' && o.x.disabled == 'true')) &&
         (!s || (o.x.name + ' ' + (o.x.comment || '') + ' ' + (C.ph[o.x.name] || '') + ' ' + (o.x.profile || '')).toLowerCase().includes(s)))
       .sort(SORT[so] || SORT.exp);
-
     return L.slice(0, lim).map(({ x, e, a, d, r }) => {
       const c = x.disabled == 'true' ? 'o' : a ? 'g' : 'r', ex = e && e < td;
-      const cm = String(x.comment || '').replace(/^\d{4}-\d{2}-\d{2}[ \d:]*;?/, '').trim();
-      return `
-        <div class="pc ${c} ${SEL.has(x['.id']) ? 'sel' : ''}" data-a="prow" data-id="${esc(x['.id'])}">
-          ${avt(cm || x.name)}
-          <div class="i">
-            <b>${esc(x.name)}</b>
-            <small>${esc(cm) || '—'}${C.ph[x.name] ? ' • ' + esc(C.ph[x.name]) : ''}</small>
-            <div class="tg">
-              <span class="ch">${esc(x.profile || 'default')}</span>
-              <span class="ch ${c}">${x.disabled == 'true' ? 'معطّل' : a ? 'متصل ' + fu(a.uptime) : 'غير متصل'}</span>
-              ${e ? `<span class="ch ${ex ? 'r' : e <= d3 ? 'o' : ''}">${ex ? 'منتهي' : 'ينتهي'} ${e.slice(5)}</span>` : ''}
-              ${d > 0 && canFinance() ? `<span class="ch o">دين ${fmtN(d)}</span>` : ''}
-            </div>
+      const cm = String(x.comment || '').replace(/^\\d{4}-\\d{2}-\\d{2}[ \\d:]*;?/, '').trim();
+      const rx = a && r ? (+r.rx || 0) : 0, tx = a && r ? (+r.tx || 0) : 0;
+      return `<div class="pc subscriber-card ${c} ${SEL.has(x['.id']) ? 'sel' : ''}" data-a="prow" data-id="${esc(x['.id'])}">
+        ${avt(x.name)}
+        <div class="i"><b>${esc(x.name)}</b>
+          <small>${esc(x.profile || 'default')} • ${a ? 'متصل ' + fu(a.uptime) : x.disabled == 'true' ? 'موقوف' : 'غير متصل'}</small>
+          <div class="tg"><span class="ch">${esc(x.profile || 'default')}</span>
+            <span class="ch ${c}">${x.disabled == 'true' ? 'معطّل' : a ? 'نشط' : 'غير متصل'}</span>
+            ${e ? `<span class="ch ${ex ? 'r' : e <= d3 ? 'o' : ''}">${ex ? 'منتهي' : 'ينتهي'} ${e.slice(5)}</span>` : ''}
+            ${d > 0 && canFinance() ? `<span class="ch o">دين ${fmtN(d)}</span>` : ''}
           </div>
-          ${a && r ? `<div class="rts"><span class="d">↓ <b>${fb(r.tx || 0)}</b></span><br><span class="u">↑ <b>${fb(r.rx || 0)}</b></span></div>` : ''}
-        </div>`;
+          ${a && r ? `<div class="sub-speeds"><span>↓ ${(rx/1e6).toFixed(2)} Mbps</span><span>↑ ${(tx/1e6).toFixed(2)} Mbps</span></div>` : ''}
+        </div>
+        <div class="sub-gauge-wrap">${speedGauge(rx, tx, x.profile, !!a && x.disabled !== 'true')}
+          <button class="ping-mini" data-a="pping" data-ip="${esc(a && a.address || '')}" data-name="${esc(x.name)}" ${!a || !a.address ? 'disabled' : ''}>PING</button>
+        </div></div>`;
     }).join('') + (L.length > lim ? `<button class="bt" data-a="more">عرض المزيد (${L.length - lim})</button>` : '') || '<div class="em">لا نتائج</div>';
   }
-
   function pppPage() {
     const td = today(), d3 = addd(td, 3);
     const ex = R.sec.filter(x => exp(x) && exp(x) < td).length;
@@ -1178,6 +1196,37 @@
       <button class="bt pr" data-a="ppCommit">${ic('check')} تجديد 30 يوم + إصدار وصل PNG</button>`;
   }
 
+  const pingMs = row => {
+    const raw = String(row && row.time || '').trim();
+    if (!raw || /timeout|timed out|unreachable/i.test(raw)) return null;
+    const n = parseFloat(raw.replace(',', '.'));
+    return Number.isFinite(n) ? n : null;
+  };
+  async function openLatencyCheck(host, name) {
+    if (!host) { toast('المشترك غير متصل أو لا يملك عنوان IP'); return; }
+    let samples = [];
+    const draw = running => {
+      const ok = samples.filter(v => v !== null), loss = samples.length ? Math.round((samples.length-ok.length)/samples.length*100) : 0;
+      const avg = ok.length ? ok.reduce((x,y)=>x+y,0)/ok.length : null, min = ok.length ? Math.min(...ok) : null, max = ok.length ? Math.max(...ok) : null;
+      const jitter = ok.length>1 ? ok.slice(1).reduce((x,v,i)=>x+Math.abs(v-ok[i]),0)/(ok.length-1) : null;
+      const bars = samples.map(v=>`<i class="${v===null?'lost':''}" style="height:${v===null?7:Math.max(8,Math.min(48,48-v*.7))}px"></i>`).join('');
+      const status = !samples.length ? 'جارٍ بدء الفحص' : loss ? 'فقد حزم — يلزم التحقق' : jitter>20 || max>120 ? 'تذبذب يحتاج مراجعة' : avg<=30 ? 'استجابة ممتازة' : avg<=80 ? 'استجابة جيدة' : 'زمن استجابة مرتفع';
+      sheet(`<div class="latency-head"><div><span class="eyebrow">NOVA • NETWORK DIAGNOSTICS</span><h2>فحص زمن الاستجابة</h2><p>${esc(name||'المشترك')} • ${esc(host)}</p></div><div class="latency-orb"><b>${avg===null?'—':avg.toFixed(1)}</b><small>ms AVG</small></div></div>
+        <div class="latency-route"><span>⌂<small>مركز الشبكة</small></span><i class="${running?'active':''}"></i><span>●<small>المشترك</small></span></div>
+        <div class="latency-status ${loss?'bad':avg!==null&&avg<=80?'good':''}">${status}</div>
+        <div class="latency-metrics"><div><small>الأدنى</small><b>${min===null?'—':min.toFixed(1)+' ms'}</b></div><div><small>المتوسط</small><b>${avg===null?'—':avg.toFixed(1)+' ms'}</b></div><div><small>الأعلى</small><b>${max===null?'—':max.toFixed(1)+' ms'}</b></div><div><small>Jitter</small><b>${jitter===null?'—':jitter.toFixed(1)+' ms'}</b></div><div><small>فقد الحزم</small><b class="${loss?'text-bad':''}">${loss}%</b></div><div><small>العينات</small><b>${samples.length}/4</b></div></div>
+        <div class="latency-chart"><small>نبض الاستجابة • كل عينة</small><div class="latency-bars">${bars||'<span>بانتظار العينات</span>'}</div></div>
+        <div class="row2"><button class="bt pr" data-a="ppingagain" data-ip="${esc(host)}" data-name="${esc(name||'')}">إعادة الفحص</button><button class="bt" data-a="ppinginternet">مقارنة الإنترنت</button></div>
+        <button class="bt" data-a="ppingcopy" data-host="${esc(host)}" data-name="${esc(name||'')}" data-report="${esc('AVG '+(avg===null?'—':avg.toFixed(1))+'ms • MIN '+(min===null?'—':min.toFixed(1))+'ms • MAX '+(max===null?'—':max.toFixed(1))+'ms • JITTER '+(jitter===null?'—':jitter.toFixed(1))+'ms • LOSS '+loss+'%')}">نسخ تقرير الفحص</button>`);
+    };
+    samples=[]; draw(true);
+    for(let i=0;i<4;i++){
+      try{const res=await api('POST','ping',{address:host,count:'1'});const row=Array.isArray(res)?res.find(x=>x.time||x.status)||res[0]:res;samples.push(pingMs(row));}
+      catch(_){samples.push(null);}
+      draw(i<3);
+    }
+  }
+
   function openPppDetail(id) {
     const s = R.sec.find(x => x['.id'] == id); if (!s) return;
     const act = R.act.find(a => a.name == s.name);
@@ -1368,6 +1417,9 @@
     }
 
     /* Subscriber CRUD, 48h Grace, Sham Cash & PNG Receipts */
+    if (a == 'pping' || a == 'ppingagain') { openLatencyCheck(btn.dataset.ip || '', btn.dataset.name || ''); return; }
+    if (a == 'ppinginternet') { toast('فحص الإنترنت الخارجي من الراوتر…'); try { const res=await api('POST','ping',{address:'8.8.8.8',count:'4'}); const vals=(Array.isArray(res)?res:[]).map(pingMs).filter(v=>v!==null); const avg=vals.length?vals.reduce((x,y)=>x+y,0)/vals.length:null; sheet('<h2>مقارنة الإنترنت الخارجي</h2><div class="latency-status '+(avg!==null?'good':'bad')+'">'+(avg===null?'لا توجد استجابة من 8.8.8.8':'متوسط الإنترنت الخارجي '+avg.toFixed(1)+' ms • '+vals.length+'/4')+'</div><button class="bt pr" data-a="close">إغلاق</button>'); } catch(ex){toast(errAr(ex.message));} return; }
+    if (a == 'ppingcopy') { const report='فحص Nova للمشترك '+(btn.dataset.name||'')+' ('+btn.dataset.host+')\\n'+btn.dataset.report; if(NA&&NA.copyText) NA.copyText(report); else {const t=document.createElement('textarea');t.value=report;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove();} toast('تم نسخ التقرير'); return; }
     if (a == 'pdet') { openPppDetail(btn.dataset.id); return; }
     if (a == 'payParse') { openPaymentParser(''); return; }
     if (a == 'ppAnalyze') { runPaymentAnalysis(); return; }
