@@ -719,7 +719,8 @@
     const ex = R.sec.filter(x => exp(x) && exp(x) < td).length;
     const sn = R.sec.filter(x => exp(x) && exp(x) >= td && exp(x) <= d3).length;
     const deb = R.sec.filter(x => (+C.debt[x.name] || 0) > 0).length;
-    const activeCount=R.act.filter(a=>{const s=R.sec.find(x=>x.name===a.name);return s&&s.disabled!=='true';}).length;
+    const activeNames=new Set(R.act.map(a=>a.name));
+    const activeCount=R.sec.reduce((n,s)=>n+(s.disabled!=='true'&&activeNames.has(s.name)?1:0),0);
     const wan=wanOf(),wanDown=(+R.liveRx||0)/1e6,wanUp=(+R.liveTx||0)/1e6;
     return pt('router', 'البرودباند', R.sec.length + ' حساب PPPoE • ' + activeCount + ' متصل') +
       `<section class="ppp-overview">
