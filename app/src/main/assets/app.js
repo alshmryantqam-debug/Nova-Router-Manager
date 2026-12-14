@@ -842,6 +842,7 @@
         <button class="ch" data-a="prt">${ic('print')} طباعة QR (PDF)</button>
         <button class="ch g" data-a="hshare">${ic('share')} للمعتمد</button>
         <button class="ch" data-a="expHotCsv">${ic('dl')} CSV</button>
+        <button class="ch r" data-a="hclean">${ic('trash')} تنظيف المستخدم (${R.hu.filter(usedCard).length})</button>
       </div>` +
       `<div id="lst">${R.hu.length || !(R.n.hu > 0) ? hRows() : '<div class="sk"></div><div class="sk"></div>'}</div>` +
       `<button class="fab" data-a="hadd">${ic('zap')} حقن كروت</button>`;
@@ -1350,9 +1351,14 @@
     sheet(`
       <h2>${esc(s.name)}</h2>
       <p>${act ? 'متصل • IP: ' + esc(act.address) + ' • ' + fu(act.uptime) : 'غير متصل حالياً'}${db > 0 && canFinance() ? ' • <b style="color:var(--wn)">دين: ' + fmtN(db) + '</b>' : ''}</p>
+      ${db > 0 && canFinance() ? `<div class="al" style="margin-bottom:8px">${ic('warn')} دين مستحق: <b>${fmtN(db)} ${esc(C.currency)}</b><button class="ch g" style="margin-right:auto" data-a="paydebt" data-n="${esc(s.name)}">تسديد الدين</button></div>` : ''}
       ${canFinance() ? `
+        <div class="row2" style="margin-bottom:8px">
+          <div><label class="lb">مدة التجديد</label><select class="in" id="rn_days"><option value="30" selected>30 يوم</option><option value="7">7 أيام</option><option value="15">15 يوم</option><option value="60">60 يوم</option><option value="90">90 يوم</option></select></div>
+          <div><label class="lb">طريقة الدفع</label><select class="in" id="rn_pay"><option value="نقدي">نقدي</option><option value="شام كاش">شام كاش</option><option value="دين">تسجيل كدين</option></select></div>
+        </div>
         <div class="row3" style="margin-bottom:8px">
-          <button class="bt pr" style="margin:0;font-size:11.5px;padding:10px 3px" data-a="prenew" data-id="${esc(id)}">${ic('cal')} تجديد 30ي</button>
+          <button class="bt pr" style="margin:0;font-size:11.5px;padding:10px 3px" data-a="prenew" data-id="${esc(id)}">${ic('cal')} تجديد الآن</button>
           <button class="bt" style="margin:0;font-size:11.5px;padding:10px 3px" data-a="grace48" data-id="${esc(id)}">${ic('clock')} سلفة 48س</button>
           <button class="bt wa" style="margin:0;font-size:11.5px;padding:10px 3px" data-a="wsend" data-n="${esc(s.name)}">${ic('wa')} واتساب</button>
         </div>` : ''}
@@ -1581,8 +1587,37 @@
     }
     if (a == 'prenew') {
       const id = btn.dataset.id, s = R.sec.find(x => x['.id'] == id); if (!s) return;
-      try { const nd = await renewOne(s); audit('تجديد ' + s.name + ' حتى ' + nd); await LD.ppp(); openReceiptSheet(id, C.price[s.profile] || 0); }
-      catch (ex) { toast(errAr(ex.message)); }
+      const days = Math.min(90, Math.max(7, +($('#rn_days') ? $('#rn_days').value : 30) || 30));
+      const payMethod = $('#rn_pay') ? $('#rn_pay').value : 'نقدي';
+      const base = exp(s) && exp(s) > today() ? exp(s) : today();
+      const nextExp = addd(base, days);
+      const note = String(s.comment || '').replace(/^\\d{4}-\\d{2}-\\d{2}[ \\d:]*;?/, '');
+      const amount = Math.round((+C.price[s.profile] || 0) * days / 30);
+      try {
+        await api('PATCH', 'ppp/secret/' + id, { disabled: 'false', comment: nextExp + ' 23:59:59;' + note });
+        if (payMethod === 'دين') {
+          C.debt[s.name] = (+C.debt[s.name] || 0) + amount; sv();
+          audit('تجديد بالدين ' + s.name + ' لمدة ' + days + ' يوم');
+        } else {
+          rec('تجديد (' + payMethod + ')', s.name, s.profile, amount);
+          audit('تجديد ' + s.name + ' لمدة ' + days + ' يوم — ' + payMethod);
+        }
+        close(); toast('تم التجديد حتى ' + nextExp); await LD.ppp();
+        openReceiptSheet(id, amount);
+      } catch (ex) { toast(errAr(ex.message)); }
+      return;
+    }
+    if (a == 'paydebt') {
+      const name = btn.dataset.n, amount = +(C.debt[name] || 0);
+      if (amount <= 0 || !canFinance()) return;
+      sheet(`<h2>تأكيد تسديد الدين</h2><p>سيتم تسجيل تحصيل مبلغ <b>${fmtN(amount)} ${esc(C.currency)}</b> من المشترك <b>${esc(name)}</b>.</p><button class="bt pr" data-a="paydebtgo" data-n="${esc(name)}">تأكيد استلام المبلغ</button><button class="bt" data-a="close">إلغاء</button>`);
+      return;
+    }
+    if (a == 'paydebtgo') {
+      const name = btn.dataset.n, amount = +(C.debt[name] || 0);
+      if (amount <= 0 || !canFinance()) return;
+      delete C.debt[name]; rec('تسديد دين', name, 'دفعة دين', amount); audit('تسديد دين ' + name + ' (' + fmtN(amount) + ')');
+      sv(); close(); toast('تم تسجيل تسديد الدين'); render();
       return;
     }
     if (a == 'clearMac') { try { await api('PATCH', 'ppp/secret/' + btn.dataset.id, { 'caller-id': '' }); close(); toast('تم فك MAC'); LD.ppp(); } catch (ex) { toast(errAr(ex.message)); } return; }
@@ -1625,6 +1660,26 @@
 
     /* Hotspot QR & Fast Batch Injection */
     if (a == 'hkick') { try { await api('DELETE', 'ip/hotspot/active/' + btn.dataset.id); toast('تم الفصل'); await poll(true); render(); } catch (ex) { toast(errAr(ex.message)); } return; }
+    if (a == 'hclean') {
+      const used = R.hu.filter(usedCard);
+      if (!used.length) { toast('لا توجد كروت مستخدمة للحذف'); return; }
+      sheet(`<h2>تنظيف كروت الهوتسبوت المستخدمة</h2><p>سيتم حذف <b>${used.length}</b> كرت مستخدم من الراوتر. لن تُحذف الكروت الجديدة.</p><button class="bt dg" data-a="hcleango">تأكيد حذف الكروت المستخدمة</button><button class="bt" data-a="close">إلغاء</button>`);
+      return;
+    }
+    if (a == 'hcleango') {
+      if (!isOwner()) { toast('هذه العملية متاحة للمالك فقط'); return; }
+      close();
+      const used = R.hu.filter(usedCard);
+      let deleted = 0;
+      toast('جارٍ تنظيف ' + used.length + ' كرت مستخدم…');
+      for (const card of used) {
+        try { await api('DELETE', 'ip/hotspot/user/' + card['.id']); deleted++; } catch (_) {}
+      }
+      await LD.hot();
+      audit('تنظيف كروت الهوتسبوت المستخدمة: ' + deleted);
+      toast('تم حذف ' + deleted + ' من أصل ' + used.length + ' كرت مستخدم');
+      return;
+    }
     if (a == 'hdel') { try { await api('DELETE', 'ip/hotspot/user/' + btn.dataset.id); toast('تم الحذف'); LD.hot(); } catch (ex) { toast(errAr(ex.message)); } return; }
     if (a == 'qrOne') {
       const hsHost = (C.hotspotHost || 'login.saif.net').replace(/^https?:\/\//, '');
