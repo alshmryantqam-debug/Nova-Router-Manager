@@ -669,7 +669,7 @@
   }
 
   const rateBps = raw => {
-    const m = String(raw || '').trim().match(/^([0-9.]+)\\s*([kmg]?)/i);
+    const m = String(raw || '').trim().match(/^([0-9.]+)\s*([kmg]?)/i);
     if (!m) return 0;
     const u = (m[2] || '').toLowerCase();
     return +m[1] * (u === 'g' ? 1e9 : u === 'm' ? 1e6 : u === 'k' ? 1e3 : 1);
@@ -705,7 +705,7 @@
       .sort(SORT[so] || SORT.exp);
     return L.slice(0, lim).map(({ x, e, a, d, r }) => {
       const c = x.disabled == 'true' ? 'o' : a ? 'g' : 'r', ex = e && e < td;
-      const cm = String(x.comment || '').replace(/^\\d{4}-\\d{2}-\\d{2}[ \\d:]*;?/, '').trim();
+      const cm = String(x.comment || '').replace(/^\d{4}-\d{2}-\d{2}[ \d:]*;?/, '').trim();
       const rx = a && r ? (+r.rx || 0) : 0, tx = a && r ? (+r.tx || 0) : 0;
       return `<div class="pc subscriber-card ${c} ${SEL.has(x['.id']) ? 'sel' : ''}" data-a="prow" data-id="${esc(x['.id'])}">
         ${avt(x.name)}
