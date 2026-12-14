@@ -123,6 +123,7 @@
   let torchRows = [], logRows = [], scriptRows = [], fwRows = [], queueRows = [], dhcpRows = [], wgRows = [];
   let qTreeRows = [], mangleRows = [], mndpRows = [], towerResults = {}, cliLog = [], lastGenCards = [];
   let flappingList = [], secIssues = [], wanBloatList = [], voltData = { points: [], status: 'collecting' };
+  let netPing = { ms: null, status: 'waiting', at: 0 }, netPingBusy = false;
   let autoExpiryInstalled = false;
 
   const R = { on: false, res: {}, ifs: [], act: [], hs: [], sec: [], hu: [], prof: [], pprof: [], nbr: [], um: [], files: [], id: {}, hl: [], n: {}, clk: null, liveRx: 0, liveTx: 0 };
@@ -442,6 +443,44 @@
     spark($('#s2'), H2, Math.max(10, ...H2), '#cfe0ff');
   }
 
+  /* Network-wide latency probe: RouterOS default route, no interface/user pinning. */
+  async function probeNetworkPing() {
+    if (!R.on || useDemo && netPingBusy || netPingBusy) return;
+    netPingBusy = true;
+    try {
+      const result = await api('POST', 'ping', { address: '1.1.1.1', count: 1 });
+      const rows = Array.isArray(result) ? result : (result ? [result] : []);
+      const times = rows.map(x => {
+        const raw = String(x.time || x['avg-rtt'] || '').trim();
+        const match = raw.match(/([0-9]+(?:\.[0-9]+)?)\s*(?:ms|s|us|µs)?/i);
+        if (!match) return null;
+        const value = Number(match[1]);
+        if (!Number.isFinite(value)) return null;
+        return /(?:^|\s)s$/i.test(raw) ? value * 1000 : /(?:us|µs)$/i.test(raw) ? value / 1000 : value;
+      }).filter(v => v !== null && v >= 0);
+      if (times.length) {
+        netPing = { ms: times.reduce((a,b)=>a+b,0)/times.length, status: 'ok', at: Date.now() };
+      } else {
+        netPing = { ms: null, status: 'timeout', at: Date.now() };
+      }
+    } catch (_) {
+      netPing = { ms: null, status: 'error', at: Date.now() };
+    } finally {
+      netPingBusy = false;
+      if (pg === 'home') paintNetworkPing();
+    }
+  }
+
+  function paintNetworkPing() {
+    const label = netPing.status === 'ok' ? (netPing.ms < 35 ? 'ممتاز' : netPing.ms < 80 ? 'جيد' : netPing.ms < 150 ? 'مرتفع' : 'ضعيف') : netPing.status === 'waiting' ? 'جار القياس' : 'لا يوجد رد';
+    T('vlb', 'Ping الشبكة • عام');
+    T('volt', netPing.status === 'ok' ? netPing.ms.toFixed(0) + ' ms' : '—');
+    T('pingstate', label);
+    const card = $('.volt-card');
+    if (card) card.classList.toggle('ping-bad', netPing.status !== 'ok' || netPing.ms >= 150);
+    if (card) card.classList.toggle('ping-good', netPing.status === 'ok' && netPing.ms < 80);
+  }
+
   function paintHome() {
     if (pg != 'home' || !$('#cpu')) return;
     const r = R.res, w = wanOf();
@@ -458,10 +497,7 @@
     T('stf', pc + '%');
     if ($('#stf')) $('#stf').style.width = pc + '%';
 
-    if (v) { T('vlb', 'الفولت'); T('volt', (+v > 100 ? (+v / 10).toFixed(1) : v) + 'V'); }
-    else if (psu) { T('vlb', 'الطاقة'); T('volt', psu.toLowerCase() == 'ok' ? 'PSU سليم' : psu); }
-    else if (fan) { T('vlb', 'المروحة'); T('volt', fan + ' RPM'); }
-    else { T('vlb', 'الفولت'); T('volt', 'غير متاح'); }
+    paintNetworkPing();
 
     T('temp', t ? Math.round(+t) : '—');
     T('wanb', w.name || 'WAN');
@@ -609,7 +645,7 @@
         </div>
         <div class="bento-col">
           <div class="row-top">
-            <div class="card volt-card rv" data-a="go" data-p="radar"><span id="vlb">الفولت</span><b id="volt">—</b></div>
+            <div class="card volt-card ping-card rv" data-a="go" data-p="radar" aria-label="زمن استجابة الإنترنت للشبكة بالكامل"><span id="vlb">Ping الشبكة • عام</span><b id="volt">—</b><small id="pingstate">جار القياس</small></div>
             <div class="card temp-card rv" data-a="sysinfo"><b id="temp">—</b><span>مئوية</span></div>
           </div>
           <div class="card speed-card rv" data-a="trf"><svg class="spark" id="s2" viewBox="0 0 100 30" preserveAspectRatio="none"></svg><span id="spif">سرعة النت</span><div class="main-speed"><span id="dn">0.0</span><small>م/ثا</small></div><div class="up-speed">${ic('up')}<span id="up">0.0</span>&nbsp;م/ثا</div></div>
@@ -1717,6 +1753,7 @@
   setTimeout(() => { $('#splash').classList.add('out'); showLockScreen(); }, 520);
 
   setInterval(() => { if (!document.hidden) poll(false); }, 3000);
+  setInterval(() => { if (!document.hidden && R.on && !netPingBusy) probeNetworkPing(); }, 1200);
   setInterval(() => { if (!document.hidden) slow(); }, 18000);
   setInterval(clockTick, 1000);
 
