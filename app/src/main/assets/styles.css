@@ -510,3 +510,10 @@ pre{font-family:ui-monospace,monospace;font-size:12px;direction:ltr;text-align:l
 .pulse-controls{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
 .pulse-controls .bt{font-size:11px}
 @media(max-width:370px){.pulse-title h2{font-size:16px}.pulse-gauge{width:88px;height:88px;flex-basis:88px}.pulse-route{padding:9px 5px;gap:2px}.pulse-node>b{font-size:9px}.pulse-node>small{font-size:7px}.pulse-link>b{font-size:8px}}
+
+
+/* Prominent full subscriber page action */
+.full-page-primary{width:100%;min-height:58px;margin:12px 0 10px!important;padding:13px 17px!important;display:flex!important;align-items:center;justify-content:center;gap:12px;border-radius:16px!important;background:linear-gradient(110deg,#f0d58f 0%,#c99a45 48%,#9f702b 100%)!important;border:1px solid #f4d99b!important;color:#17120a!important;font-size:15px!important;font-weight:900!important;box-shadow:0 7px 22px rgba(212,175,106,.22),inset 0 1px 0 #fff8}
+.full-page-primary svg{width:22px;height:22px;fill:#241b0b}
+.full-page-primary b{font-size:20px;margin-inline-start:auto}
+.full-page-primary:active{transform:translateY(1px);filter:brightness(.96)}
