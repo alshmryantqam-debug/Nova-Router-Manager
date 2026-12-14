@@ -116,6 +116,7 @@
 
   /* ====== 4. Runtime State & 3-Minute Ring Buffers ====== */
   let pg = 'rt', F = 'all', q = '', lim = 60, busy = 0, err = '', pingOut = '', prev = {}, pend = {}, useDemo = false, pushActive = false;
+  let towerFilter = '';
   let H1 = Array(24).fill(0), H2 = Array(24).fill(0), HR = Array(60).fill(0), HT = Array(60).fill(0);
   let so = 'exp', lpAt = 0, touchActive = false, lastScrollTs = 0, lastTrafficPaint = 0;
   const SEL = new Set();
@@ -737,7 +738,7 @@
     const on=new Map(R.act.map(x=>[x.name,x])),td=today(),d3=addd(td,3),term=q.toLowerCase(),RT={};
     R.ifs.forEach(i=>{if(i.name&&i.name[0]=='<')RT[i.name.replace(/^<[a-z0-9]+-/,'').replace(/>$/,'')]=i;});
     const SORT={exp:(a,b)=>(a.e||'9').localeCompare(b.e||'9'),name:(a,b)=>a.x.name.localeCompare(b.x.name),on:(a,b)=>(!!b.a-!!a.a)||a.x.name.localeCompare(b.x.name),rate:(a,b)=>((b.r?(b.r.tx||0)+(b.r.rx||0):-1)-(a.r?(a.r.tx||0)+(a.r.rx||0):-1))};
-    const L=R.sec.map(x=>({x,e:exp(x),a:on.get(x.name),d:+C.debt[x.name]||0,r:RT[x.name]})).filter(o=>(F=='all'||(F=='on'&&!!o.a&&o.x.disabled!=='true')||(F=='idle'&&!o.a&&o.x.disabled!=='true')||(F=='exp'&&o.e&&o.e<td)||(F=='soon'&&o.e&&o.e>=td&&o.e<=d3)||(F=='debt'&&o.d>0)||(F=='off'&&o.x.disabled=='true'))&&(!term||(o.x.name+' '+(o.x.comment||'')+' '+(C.ph[o.x.name]||'')+' '+(o.x.profile||'')).toLowerCase().includes(term))).sort(SORT[so]||SORT.exp);
+    const L=R.sec.map(x=>({x,e:exp(x),a:on.get(x.name),d:+C.debt[x.name]||0,r:RT[x.name],tower:(String(x.comment||'').match(/(?:^|\\s)#tower=([^;#]+)/i)||[])[1]||''})).filter(o=>(!towerFilter||o.tower===towerFilter)&&(F=='all'||(F=='on'&&!!o.a&&o.x.disabled!=='true')||(F=='idle'&&!o.a&&o.x.disabled!=='true')||(F=='exp'&&o.e&&o.e<td)||(F=='soon'&&o.e&&o.e>=td&&o.e<=d3)||(F=='debt'&&o.d>0)||(F=='off'&&o.x.disabled=='true'))&&(!term||(o.x.name+' '+(o.x.comment||'')+' '+(C.ph[o.x.name]||'')+' '+(o.x.profile||'')).toLowerCase().includes(term))).sort(SORT[so]||SORT.exp);
     return L.slice(0,lim).map(({x,e,a,d,r})=>{
       const c=x.disabled=='true'?'o':a?'g':'r',ex=e&&e<td,rx=a&&r?(+r.rx||0):0,tx=a&&r?(+r.tx||0):0,paid=isPaid(x);
       return `<div class="pc subscriber-card nova-sub-card ${c} ${SEL.has(x['.id'])?'sel':''}" data-a="prow" data-id="${esc(x['.id'])}">
@@ -769,6 +770,19 @@
         </div>
         <div class="ppp-wan"><span>حركة الإنترنت العامة • ${esc(wan.name||'WAN غير محدد')}</span><div><b>↓ ${wanDown.toFixed(2)} Mbps</b><b>↑ ${wanUp.toFixed(2)} Mbps</b></div><small>هذه سرعة الواجهة المختارة وليست سرعة مشترك فردي</small></div>
       </section>
+      ${(() => {
+        const groups = new Map();
+        R.sec.forEach(s => {
+          const tag = (String(s.comment||'').match(/(?:^|\\s)#tower=([^;#]+)/i)||[])[1];
+          if (!tag) return;
+          const g = groups.get(tag) || {total:0,online:0};
+          g.total++;
+          if (s.disabled!=='true' && activeNames.has(s.name)) g.online++;
+          groups.set(tag,g);
+        });
+        if (!groups.size) return '<section class="tower-strip"><div class="tower-strip-head"><b>الأبراج والقطاعات</b><small>لا توجد وسوم #tower= في ملاحظات المشتركين بعد</small></div><div class="tower-strip-hint">أضف الوسم بالشكل <b dir="ltr">#tower=اسم_البرج</b> إلى ملاحظة حساب PPPoE ليظهر هنا تجميعه الحقيقي.</div></section>';
+        return '<section class="tower-strip"><div class="tower-strip-head"><b>حالة الأبراج والقطاعات</b><button data-a="ptowerclear">عرض الكل</button></div><div class="tower-strip-list">'+Array.from(groups.entries()).map(([name,g])=>{const down=g.total-g.online,ratio=g.total?down/g.total:0,alarm=ratio>0.4;return '<button class="tower-chip '+(alarm?'alarm':'')+' '+(towerFilter===name?'selected':'')+'" data-a="ptower" data-tower="'+esc(name)+'"><b>'+esc(name)+'</b><span>'+g.online+'/'+g.total+' متصل</span><small>'+(alarm?'انقطاع مرتفع':down?'يوجد غير متصل':'مستقر')+'</small></button>';}).join('')+'</div></section>';
+      })()}
       <div class="sts">
         ${stt('all', R.sec.length, 'الكل')}
         ${stt('on', activeCount, 'متصل', 'g')}
@@ -1270,6 +1284,29 @@
     draw(false);quick();
   }
 
+  function renderVipPng(s) {
+    const canvas=document.createElement('canvas');canvas.width=1200;canvas.height=1600;
+    const c=canvas.getContext('2d');
+    const bg=c.createLinearGradient(0,0,1200,1600);bg.addColorStop(0,'#090a0d');bg.addColorStop(.55,'#17130b');bg.addColorStop(1,'#050608');c.fillStyle=bg;c.fillRect(0,0,1200,1600);
+    c.strokeStyle='#c9a65a';c.lineWidth=5;c.strokeRect(42,42,1116,1516);c.strokeStyle='rgba(212,175,106,.35)';c.lineWidth=2;c.strokeRect(66,66,1068,1510);
+    const gold=c.createLinearGradient(120,0,1080,0);gold.addColorStop(0,'#8e6a25');gold.addColorStop(.5,'#f4df9b');gold.addColorStop(1,'#a77b2d');
+    c.textAlign='center';c.fillStyle=gold;c.font='bold 54px sans-serif';c.fillText(String(C.brand||'NOVA NETWORK').slice(0,32),600,190);
+    c.fillStyle='#b8aa87';c.font='28px sans-serif';c.fillText('PREMIUM BROADBAND MEMBERSHIP',600,250);
+    c.fillStyle=gold;c.font='bold 76px sans-serif';c.fillText('VIP',600,470);
+    c.fillStyle='#f6f0df';c.font='bold 64px sans-serif';c.fillText(String(s.name||'').slice(0,24),600,650);
+    c.fillStyle='#d9c99e';c.font='38px sans-serif';c.fillText('الباقة  •  '+String(s.profile||'—').slice(0,24),600,770);
+    c.fillStyle='#d9c99e';c.font='34px sans-serif';c.fillText('تاريخ الانتهاء  •  '+String(exp(s)||'غير محدد'),600,860);
+    c.fillStyle='#10251c';c.strokeStyle='#4ac18c';c.lineWidth=5;c.beginPath();c.roundRect(340,1010,520,120,28);c.fill();c.stroke();
+    c.fillStyle='#73e0ad';c.font='bold 48px sans-serif';c.fillText(isPaid(s)?'مدفوع  ✓':'حالة الدفع غير مؤكدة',600,1088);
+    c.fillStyle='#8c8065';c.font='26px sans-serif';c.fillText('بطاقة تعريف المشترك • صادرة من Nova',600,1450);
+    return canvas.toDataURL('image/png');
+  }
+  function openVipCard(id) {
+    const s=R.sec.find(x=>x['.id']==id);if(!s)return;
+    const png=renderVipPng(s);window.__lastVip={png,name:s.name};
+    sheet('<h2>بطاقة VIP للمشترك</h2><img class="receipt-preview" src="'+png+'" alt="VIP card"><p class="muted">بطاقة تعريف مصوّرة. علامة الدفع تُعرض وفق وسم #paid المسجل على الحساب.</p><button class="bt wa" data-a="shareVip">مشاركة بطاقة VIP كصورة</button><button class="bt" data-a="close">إغلاق</button>');
+  }
+
   function openSubscriberCommand(id){
     const x=R.sec.find(z=>z['.id']==id);if(!x)return;const act=R.act.find(z=>z.name===x.name),ip=act&&act.address||'',paid=isPaid(x);
     sheet(`<div class="command-head"><div><span class="eyebrow">NOVA • SUBSCRIBER CONTROL</span><h2>${esc(x.name)}</h2><p>${esc(ip||'غير متصل')} • ${esc(x.profile||'default')} • ${esc(exp(x)||'—')}</p></div><span class="paid-chip">${paid?'$ مدفوع':'غير مدفوع'}</span></div>
@@ -1280,7 +1317,7 @@
     <div class="command-section"><b>أدوات الفني</b><div class="command-grid">
     <button data-a="pweb" data-ip="${esc(ip)}" ${!ip?'disabled':''}>${ic('globe')}<span>راوتر المشترك</span></button><button data-a="pgps" data-id="${esc(id)}">${ic('radar')}<span>موقع GPS</span></button><button data-a="peditcmd" data-id="${esc(id)}">${ic('edit')}<span>تعديل الحساب</span></button></div></div>
     <div class="command-section"><b>الإدارة والمشاركة</b><div class="command-grid">
-    <button data-a="preceiptcmd" data-id="${esc(id)}">${ic('receipt')}<span>إيصال الاشتراك</span></button><button data-a="pcopycmd" data-id="${esc(id)}">${ic('copy')}<span>نسخ المعلومات</span></button><button data-a="pselectcmd" data-id="${esc(id)}">${ic('check')}<span>تحديد جماعي</span></button><button data-a="ptog" data-id="${esc(id)}">${ic('pause')}<span>${x.disabled==='true'?'تفعيل':'تعطيل'}</span></button></div><button class="bt dg" data-a="pdelconfirm" data-id="${esc(id)}" data-n="${esc(x.name)}">${ic('trash')} حذف الحساب</button></div>`);
+    <button data-a="pvip" data-id="${esc(id)}">✦<span>بطاقة VIP</span></button><button data-a="preceiptcmd" data-id="${esc(id)}">${ic('receipt')}<span>إيصال الاشتراك</span></button><button data-a="pcopycmd" data-id="${esc(id)}">${ic('copy')}<span>نسخ المعلومات</span></button><button data-a="pselectcmd" data-id="${esc(id)}">${ic('check')}<span>تحديد جماعي</span></button><button data-a="ptog" data-id="${esc(id)}">${ic('pause')}<span>${x.disabled==='true'?'تفعيل':'تعطيل'}</span></button></div><button class="bt dg" data-a="pdelconfirm" data-id="${esc(id)}" data-n="${esc(x.name)}">${ic('trash')} حذف الحساب</button></div>`);
   }
 
   function openPppDetail(id) {
@@ -1373,6 +1410,8 @@
     if (a == 'go') { close(); go(btn.dataset.p); return; }
     if (a == 'reload') { toast('تحديث…'); await poll(true); if (LD[pg]) await LD[pg](); else render(); return; }
     if (a == 'f') { F = btn.dataset.v; lim = 60; render(); return; }
+    if (a == 'ptower') { towerFilter=btn.dataset.tower||''; F='all'; lim=60; render(); return; }
+    if (a == 'ptowerclear') { towerFilter=''; render(); return; }
     if (a == 'more') { lim += 60; render(); return; }
     if (a == 'cp') { copyVal(btn.dataset.v); return; }
     if (a == 'spotlight') { openSpotlight(); return; }
@@ -1528,6 +1567,12 @@
     }
     if (a == 'clearMac') { try { await api('PATCH', 'ppp/secret/' + btn.dataset.id, { 'caller-id': '' }); close(); toast('تم فك MAC'); LD.ppp(); } catch (ex) { toast(errAr(ex.message)); } return; }
     if (a == 'receipt') { openReceiptSheet(btn.dataset.id); return; }
+    if (a == 'pvip') { openVipCard(btn.dataset.id); return; }
+    if (a == 'shareVip') {
+      if (window.__lastVip && NA && NA.shareImageBase64) NA.shareImageBase64('بطاقة VIP - '+C.brand,window.__lastVip.png,'بطاقة اشتراك '+window.__lastVip.name);
+      else if (window.__lastVip) { const lk=document.createElement('a');lk.href=window.__lastVip.png;lk.download='nova-vip.png';lk.click(); }
+      return;
+    }
     if (a == 'shareReceipt') {
       if (window.__lastReceipt && NA && NA.shareImageBase64) NA.shareImageBase64('وصل ' + C.brand, window.__lastReceipt.png, 'إيصال ' + window.__lastReceipt.name);
       else if (window.__lastReceipt) { const lk = document.createElement('a'); lk.href = window.__lastReceipt.png; lk.download = 'receipt.png'; lk.click(); }
