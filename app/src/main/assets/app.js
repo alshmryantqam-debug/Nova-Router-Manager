@@ -1324,7 +1324,9 @@
     const s = R.sec.find(x => x['.id'] == id); if (!s) return;
     const act = R.act.find(a => a.name == s.name);
     const eDate = exp(s), ph = C.ph[s.name] || '', db = +C.debt[s.name] || 0;
-    const note = String(s.comment || '').replace(/^\d{4}-\d{2}-\d{2}[ \d:]*;?/, '').trim();
+    const towerMatch = String(s.comment || '').match(/(?:^|\\s)#tower=([^;#\\s]+)/i);
+    const towerName = towerMatch ? towerMatch[1] : '';
+    const note = String(s.comment || '').replace(/^\d{4}-\d{2}-\d{2}[ \d:]*;?/, '').replace(/(?:^|\\s)#tower=[^;#\\s]+/i, ' ').trim();
     const profOpts = (R.pprof.length ? R.pprof.map(p => p.name) : ['2M', '3M', '4M', '5M', '7M', '10M']).map(p => `<option value="${esc(p)}" ${s.profile == p ? 'selected' : ''}>${esc(p)}</option>`).join('');
 
     sheet(`
@@ -1341,7 +1343,7 @@
       ${canFinance() ? `
         <div class="row2"><div><label class="lb">تاريخ الانتهاء</label><input class="in" id="pe_exp" type="date" style="direction:ltr" value="${esc(eDate)}"></div><div><label class="lb">الدين (${esc(C.currency)})</label><input class="in" id="pe_debt" type="number" style="direction:ltr" value="${db}"></div></div>
         <div class="row2"><div><label class="lb">رقم الواتساب</label><input class="in" id="pe_ph" style="direction:ltr" value="${esc(ph)}"></div><div><label class="lb">كلمة المرور</label><input class="in" id="pe_pw" style="direction:ltr" value="${esc(s.password || '')}"></div></div>
-        <label class="lb">ملاحظة</label><input class="in" id="pe_note" value="${esc(note)}">` : ''}
+        <label class="lb">ملاحظة</label><input class="in" id="pe_note" value="${esc(note)}"><label class="lb">البرج / القطاع (اختياري)</label><input class="in" id="pe_tower" value="${esc(towerName)}" placeholder="مثال: برج الشمال">` : ''}
       <button class="bt pr" data-a="psave" data-id="${esc(id)}">${ic('check')} حفظ التعديلات</button>
       <div class="row3">
         ${canFinance() ? `<button class="bt" style="margin:0;font-size:11.5px" data-a="receipt" data-id="${esc(id)}">${ic('receipt')} وصل PNG</button>` : `<button class="bt" style="margin:0;font-size:11.5px" data-a="clearMac" data-id="${esc(id)}">فك MAC</button>`}
@@ -1580,20 +1582,21 @@
     }
     if (a == 'padd') {
       const profOpts = (R.pprof.length ? R.pprof.map(p => p.name) : ['2M', '3M', '4M', '5M', '7M', '10M']).map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
-      sheet(`<h2>مشترك PPPoE جديد</h2><div class="row2"><div><label class="lb">اسم المستخدم</label><input class="in" id="pa_u" style="direction:ltr"></div><div><label class="lb">كلمة المرور</label><input class="in" id="pa_p" style="direction:ltr" value="1234"></div></div><div class="row2"><div><label class="lb">الباقة</label><select class="in" id="pa_prof">${profOpts}</select></div><div><label class="lb">دين متبقي</label><input class="in" id="pa_debt" type="number" value="0"></div></div><div class="row2"><div><label class="lb">الانتهاء</label><input class="in" id="pa_exp" type="date" style="direction:ltr" value="${addd(today(), 30)}"></div><div><label class="lb">واتساب</label><input class="in" id="pa_ph" style="direction:ltr"></div></div><label class="lb">الاسم / المنطقة</label><input class="in" id="pa_note"><button class="bt pr" data-a="pcreate">${ic('plus')} إنشاء المشترك</button>`);
+      sheet(`<h2>مشترك PPPoE جديد</h2><div class="row2"><div><label class="lb">اسم المستخدم</label><input class="in" id="pa_u" style="direction:ltr"></div><div><label class="lb">كلمة المرور</label><input class="in" id="pa_p" style="direction:ltr" value="1234"></div></div><div class="row2"><div><label class="lb">الباقة</label><select class="in" id="pa_prof">${profOpts}</select></div><div><label class="lb">دين متبقي</label><input class="in" id="pa_debt" type="number" value="0"></div></div><div class="row2"><div><label class="lb">الانتهاء</label><input class="in" id="pa_exp" type="date" style="direction:ltr" value="${addd(today(), 30)}"></div><div><label class="lb">واتساب</label><input class="in" id="pa_ph" style="direction:ltr"></div></div><label class="lb">الاسم / المنطقة</label><input class="in" id="pa_note"><label class="lb">البرج / القطاع (اختياري)</label><input class="in" id="pa_tower" placeholder="مثال: برج الشمال"><button class="bt pr" data-a="pcreate">${ic('plus')} إنشاء المشترك</button>`);
       return;
     }
     if (a == 'pcreate') {
-      const u = $('#pa_u').value.trim(), p = $('#pa_p').value, prof = $('#pa_prof').value, eDate = $('#pa_exp').value, ph = $('#pa_ph').value.trim(), note = $('#pa_note').value.trim(), db = +$('#pa_debt').value || 0;
+      const u = $('#pa_u').value.trim(), p = $('#pa_p').value, prof = $('#pa_prof').value, eDate = $('#pa_exp').value, ph = $('#pa_ph').value.trim(), note = $('#pa_note').value.trim(), tower = $('#pa_tower').value.trim().replace(/[;#]/g,' ').trim(), db = +$('#pa_debt').value || 0;
       if (!u) return;
-      try { await api('PUT', 'ppp/secret', { name: u, password: p, service: 'pppoe', profile: prof, comment: (eDate ? eDate + ' 23:59:59;' : '') + note }); if (ph) C.ph[u] = ph; if (db > 0) C.debt[u] = db; sv(); rec('جديد', u, prof, Math.max(0, (C.price[prof] || 0) - db)); audit('إضافة مشترك ' + u); close(); toast('تمت الإضافة'); LD.ppp(); }
+      const comment = [(eDate ? eDate + ' 23:59:59;' : ''), note, tower ? '#tower=' + tower : ''].filter(Boolean).join(' ').trim();
+      try { await api('PUT', 'ppp/secret', { name: u, password: p, service: 'pppoe', profile: prof, comment }); if (ph) C.ph[u] = ph; if (db > 0) C.debt[u] = db; sv(); rec('جديد', u, prof, Math.max(0, (C.price[prof] || 0) - db)); audit('إضافة مشترك ' + u); close(); toast('تمت الإضافة'); LD.ppp(); }
       catch (ex) { toast(errAr(ex.message)); }
       return;
     }
     if (a == 'psave') {
       const id = btn.dataset.id, s = R.sec.find(x => x['.id'] == id); if (!s) return;
       const patch = { profile: $('#pe_prof').value, 'caller-id': $('#pe_mac').value.trim() };
-      if (canFinance()) { patch.password = $('#pe_pw').value; patch.comment = ($('#pe_exp').value ? $('#pe_exp').value + ' 23:59:59;' : '') + $('#pe_note').value.trim() + (isPaid(s) && !/(?:^|\\s)#paid(?:\\s|$)/i.test($('#pe_note').value) ? ' #paid' : ''); C.ph[s.name] = $('#pe_ph').value.trim(); const db = +$('#pe_debt').value || 0; if (db > 0) C.debt[s.name] = db; else delete C.debt[s.name]; sv(); }
+      if (canFinance()) { patch.password = $('#pe_pw').value; const noteText=$('#pe_note').value.trim(),towerText=$('#pe_tower').value.trim().replace(/[;#]/g,' ').trim(); patch.comment = [($('#pe_exp').value ? $('#pe_exp').value + ' 23:59:59;' : ''),noteText,towerText?'#tower='+towerText:'',isPaid(s)?'#paid':''].filter(Boolean).join(' ').trim(); C.ph[s.name] = $('#pe_ph').value.trim(); const db = +$('#pe_debt').value || 0; if (db > 0) C.debt[s.name] = db; else delete C.debt[s.name]; sv(); }
       try { await api('PATCH', 'ppp/secret/' + id, patch); close(); toast('تم الحفظ'); LD.ppp(); } catch (ex) { toast(errAr(ex.message)); }
       return;
     }
