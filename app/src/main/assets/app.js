@@ -1222,11 +1222,12 @@
   function openSubscriberCommand(id){
     const x=R.sec.find(z=>z['.id']==id);if(!x)return;const act=R.act.find(z=>z.name===x.name),ip=act&&act.address||'',paid=isPaid(x);
     sheet(`<div class="command-head"><div><span class="eyebrow">NOVA • SUBSCRIBER CONTROL</span><h2>${esc(x.name)}</h2><p>${esc(ip||'غير متصل')} • ${esc(x.profile||'default')} • ${esc(exp(x)||'—')}</p></div><span class="paid-chip">${paid?'$ مدفوع':'غير مدفوع'}</span></div>
+    <button class="bt full-page-primary" data-a="pdet" data-id="${esc(id)}">${ic('grid')}<span>الصفحة الكاملة للمشترك</span><b>←</b></button>
     <button class="bt ${paid?'ok':'pr'}" data-a="ppaid" data-id="${esc(id)}">${paid?'إلغاء علامة الدفع':'$ تسجيل الدفع'}</button>
     <div class="command-section"><b>الإجراءات الرئيسية</b><div class="command-grid main">
     <button data-a="prenew" data-id="${esc(id)}">${ic('cal')}<span>تجديد وتسديد</span></button><button data-a="pturbo" data-id="${esc(id)}">${ic('zap')}<span>Turbo Boost</span></button><button data-a="pping" data-ip="${esc(ip)}" data-name="${esc(x.name)}" ${!ip?'disabled':''}>${ic('gauge')}<span>فحص Ping</span></button><button data-a="pkickname" data-id="${esc(id)}" ${!act?'disabled':''}>${ic('power')}<span>قطع الاتصال</span></button></div></div>
     <div class="command-section"><b>أدوات الفني</b><div class="command-grid">
-    <button data-a="pweb" data-ip="${esc(ip)}" ${!ip?'disabled':''}>${ic('globe')}<span>راوتر المشترك</span></button><button data-a="pgps" data-id="${esc(id)}">${ic('radar')}<span>موقع GPS</span></button><button data-a="pdet" data-id="${esc(id)}">${ic('grid')}<span>الصفحة الكاملة</span></button><button data-a="peditcmd" data-id="${esc(id)}">${ic('edit')}<span>تعديل الحساب</span></button></div></div>
+    <button data-a="pweb" data-ip="${esc(ip)}" ${!ip?'disabled':''}>${ic('globe')}<span>راوتر المشترك</span></button><button data-a="pgps" data-id="${esc(id)}">${ic('radar')}<span>موقع GPS</span></button><button data-a="peditcmd" data-id="${esc(id)}">${ic('edit')}<span>تعديل الحساب</span></button></div></div>
     <div class="command-section"><b>الإدارة والمشاركة</b><div class="command-grid">
     <button data-a="preceiptcmd" data-id="${esc(id)}">${ic('receipt')}<span>إيصال الاشتراك</span></button><button data-a="pcopycmd" data-id="${esc(id)}">${ic('copy')}<span>نسخ المعلومات</span></button><button data-a="pselectcmd" data-id="${esc(id)}">${ic('check')}<span>تحديد جماعي</span></button><button data-a="ptog" data-id="${esc(id)}">${ic('pause')}<span>${x.disabled==='true'?'تفعيل':'تعطيل'}</span></button></div><button class="bt dg" data-a="pdelconfirm" data-id="${esc(id)}" data-n="${esc(x.name)}">${ic('trash')} حذف الحساب</button></div>`);
   }
