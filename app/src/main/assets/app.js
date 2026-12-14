@@ -1187,43 +1187,35 @@
   }
 
   const pingMs = row => {
-    const raw = String(row && row.time || '').trim();
-    if (!raw || /timeout|timed out|unreachable/i.test(raw)) return null;
-    const n = parseFloat(raw.replace(',', '.'));
-    return Number.isFinite(n) ? n : null;
+    const raw=String(row&&row.time||'').trim().toLowerCase();
+    if(!raw||/timeout|timed out|unreachable|no route/i.test(raw))return null;
+    const sec=raw.match(/(\\d+(?:\\.\\d+)?)s(?!m)/),ms=raw.match(/(\\d+(?:\\.\\d+)?)ms/),us=raw.match(/(\\d+(?:\\.\\d+)?)us/);
+    if(sec||ms||us)return (sec?+sec[1]*1000:0)+(ms?+ms[1]:0)+(us?+us[1]/1000:0);
+    const n=parseFloat(raw.replace(',','.'));return Number.isFinite(n)?n:null;
   };
-  async function openLatencyCheck(host, name) {
-    if (!host) { toast('المشترك غير متصل أو لا يملك عنوان IP'); return; }
-    let samples = [];
-    const draw = running => {
-      const ok = samples.filter(v => v !== null), loss = samples.length ? Math.round((samples.length-ok.length)/samples.length*100) : 0;
-      const avg = ok.length ? ok.reduce((x,y)=>x+y,0)/ok.length : null, min = ok.length ? Math.min(...ok) : null, max = ok.length ? Math.max(...ok) : null;
-      const jitter = ok.length>1 ? ok.slice(1).reduce((x,v,i)=>x+Math.abs(v-ok[i]),0)/(ok.length-1) : null;
-      const valid = samples.filter(v => v !== null);
-      const minVal = valid.length ? Math.max(0, Math.min(...valid) - 4) : 0;
-      const maxVal = valid.length ? Math.max(Math.max(...valid) + 4, minVal + 10) : 10;
-      const bars = samples.map((ms,index) => {
-        if (ms === null) return `<div class="latency-sample lost"><b>✕</b><i style="height:22%"></i><small>#${index+1}</small></div>`;
-        const normalized = (ms-minVal)/(maxVal-minVal);
-        const heightPct = Math.round(28+normalized*68);
-        const color = ms<=40 ? '#EAB308' : ms<=90 ? '#F97316' : '#EF4444';
-        return `<div class="latency-sample"><b>${ms.toFixed(1)}</b><i style="height:${heightPct}%;--sample-color:${color}"></i><small>#${index+1}</small></div>`;
-      }).join('');
-      const status = !samples.length ? 'جارٍ بدء الفحص' : loss ? 'فقد حزم — يلزم التحقق' : jitter>20 || max>120 ? 'تذبذب يحتاج مراجعة' : avg<=30 ? 'استجابة ممتازة' : avg<=80 ? 'استجابة جيدة' : 'زمن استجابة مرتفع';
-      sheet(`<div class="latency-head"><div><span class="eyebrow">NOVA • NETWORK DIAGNOSTICS</span><h2>فحص زمن الاستجابة</h2><p>${esc(name||'المشترك')} • ${esc(host)}</p></div><div class="latency-orb"><b>${avg===null?'—':avg.toFixed(1)}</b><small>ms AVG</small></div></div>
-        <div class="latency-route"><span>⌂<small>مركز الشبكة</small></span><i class="${running?'active':''}"></i><span>●<small>المشترك</small></span></div>
-        <div class="latency-status ${loss?'bad':avg!==null&&avg<=80?'good':''}">${status}</div>
-        <div class="latency-metrics"><div><small>الأدنى</small><b>${min===null?'—':min.toFixed(1)+' ms'}</b></div><div><small>المتوسط</small><b>${avg===null?'—':avg.toFixed(1)+' ms'}</b></div><div><small>الأعلى</small><b>${max===null?'—':max.toFixed(1)+' ms'}</b></div><div><small>Jitter</small><b>${jitter===null?'—':jitter.toFixed(1)+' ms'}</b></div><div><small>فقد الحزم</small><b class="${loss?'text-bad':''}">${loss}%</b></div><div><small>العينات</small><b>${samples.length}/4</b></div></div>
-        <div class="latency-chart"><small>نبض الاستجابة • كل عينة</small><div class="latency-bars">${bars||'<span>بانتظار العينات</span>'}</div></div>
-        <div class="row2"><button class="bt pr" data-a="ppingagain" data-ip="${esc(host)}" data-name="${esc(name||'')}">إعادة الفحص</button><button class="bt" data-a="ppinginternet">مقارنة الإنترنت</button></div>
-        <button class="bt" data-a="ppingcopy" data-host="${esc(host)}" data-name="${esc(name||'')}" data-report="${esc('AVG '+(avg===null?'—':avg.toFixed(1))+'ms • MIN '+(min===null?'—':min.toFixed(1))+'ms • MAX '+(max===null?'—':max.toFixed(1))+'ms • JITTER '+(jitter===null?'—':jitter.toFixed(1))+'ms • LOSS '+loss+'%')}">نسخ تقرير الفحص</button>`);
+  let pulseLive=false,pulseSeq=0;
+  async function openLatencyCheck(host,name){
+    if(!host){toast('المشترك غير متصل أو لا يملك عنوان IP');return;}
+    pulseLive=false;let samples=[],wanSamples=[],busyPing=false,sizeBytes=64,mode='quick';
+    const stats=arr=>{const v=arr.filter(x=>x!==null),avg=v.length?v.reduce((x,y)=>x+y,0)/v.length:null;return{v,avg,min:v.length?Math.min(...v):null,max:v.length?Math.max(...v):null,jitter:v.length>1?v.slice(1).reduce((x,y,i)=>x+Math.abs(y-v[i]),0)/(v.length-1):null,loss:arr.length?Math.round((arr.length-v.length)/arr.length*100):0};};
+    const draw=running=>{
+      const st=stats(samples),ws=stats(wanSamples),valid=st.v,minV=valid.length?Math.max(0,Math.min(...valid)-4):0,maxV=valid.length?Math.max(Math.max(...valid)+4,minV+10):10;
+      const bars=samples.map((v,i)=>{if(v===null)return '<div class="latency-sample lost"><b>✕</b><i style="height:22%"></i><small>#'+(i+1)+'</small></div>';const h=Math.round(28+((v-minV)/(maxV-minV))*68),c=v<=40?'#EAB308':v<=90?'#F97316':'#EF4444';return '<div class="latency-sample"><b>'+v.toFixed(1)+'</b><i style="height:'+h+'%;--sample-color:'+c+'"></i><small>#'+(i+1)+'</small></div>';}).join('');
+      const status=!samples.length?'جاهز لبدء القياس':st.v.length===0?'لا توجد استجابة':st.loss>0?'فقد حزم '+st.loss+'%':st.jitter>20?'تذبذب مرتفع':st.avg<=35?'استجابة ممتازة':st.avg<=80?'استجابة مقبولة':'تأخير مرتفع';
+      const gauge=st.avg===null?0:Math.max(0,Math.min(1,1-st.avg/180)),tone=st.avg===null?'#64748B':st.avg<=40?'#10B981':st.avg<=90?'#F59E0B':'#EF4444';
+      sheet('<div class="pulse-lab"><div class="pulse-title"><div><span class="eyebrow">NOVA PULSE RADAR • FIELD LAB</span><h2>مختبر زمن الاستجابة</h2><p>'+esc(name||'المشترك')+' • <bdi>'+esc(host)+'</bdi></p></div><div class="pulse-gauge" style="--pulse:'+gauge+';--pulse-color:'+tone+'"><div><b>'+(st.avg===null?'—':st.avg.toFixed(1))+'</b><small>ms AVG</small></div></div></div>'+
+      '<div class="pulse-route"><div class="pulse-node"><i>⌂</i><b>مركز الشبكة</b><small>مصدر الفحص</small></div><div class="pulse-link"><b>'+(st.avg===null?'—':st.avg.toFixed(1)+' ms')+'</b><i class="'+(running?'flow':'')+'"></i></div><div class="pulse-node"><i>●</i><b>المشترك</b><small>'+esc(host)+'</small></div><div class="pulse-link wan"><b>'+(ws.avg===null?'—':ws.avg.toFixed(1)+' ms')+'</b><i class="'+(running?'flow':'')+'"></i></div><div class="pulse-node"><i>◎</i><b>الإنترنت</b><small>1.1.1.1</small></div></div>'+
+      '<div class="pulse-verdict '+(st.loss?'bad':st.avg!==null&&st.avg<=80?'good':'')+'">'+esc(status)+' <span>• '+samples.length+(mode==='live'?' عينة حيّة':' / 6')+'</span></div>'+
+      '<div class="latency-metrics"><div><small>MIN</small><b>'+(st.min===null?'—':st.min.toFixed(1)+' ms')+'</b></div><div><small>AVG</small><b>'+(st.avg===null?'—':st.avg.toFixed(1)+' ms')+'</b></div><div><small>MAX</small><b>'+(st.max===null?'—':st.max.toFixed(1)+' ms')+'</b></div><div><small>JITTER</small><b>'+(st.jitter===null?'—':st.jitter.toFixed(1)+' ms')+'</b></div><div><small>LOSS</small><b class="'+(st.loss?'text-bad':'')+'">'+st.loss+'%</b></div><div><small>WAN LOSS</small><b class="'+(ws.loss?'text-bad':'')+'">'+ws.loss+'%</b></div></div>'+
+      '<div class="latency-chart pulse-chart"><small>مخطط نبض الاستجابة • ms لكل عينة</small><div class="latency-bars">'+(bars||'<span>بانتظار أول عينة…</span>')+'</div></div>'+
+      '<div class="pulse-controls"><button class="bt '+(sizeBytes===64?'pr':'')+'" data-a="ppingsize" data-size="64">64B قياسي</button><button class="bt '+(sizeBytes===1400?'pr':'')+'" data-a="ppingsize" data-size="1400">1400B ضغط</button></div>'+
+      '<div class="row2"><button class="bt pr" data-a="ppingagain" data-ip="'+esc(host)+'" data-name="'+esc(name||'')+'">فحص سريع 6×</button><button class="bt" data-a="ppinglive">'+(pulseLive?'إيقاف البث':'بدء البث الحي')+'</button></div>'+
+      '<button class="bt" data-a="ppingcopy" data-host="'+esc(host)+'" data-name="'+esc(name||'')+'" data-report="'+esc('المشترك '+name+' '+host+' | '+(st.avg===null?'AVG —':'AVG '+st.avg.toFixed(1)+'ms')+' | MIN '+(st.min===null?'—':st.min.toFixed(1))+' | MAX '+(st.max===null?'—':st.max.toFixed(1))+' | JITTER '+(st.jitter===null?'—':st.jitter.toFixed(1))+' | LOSS '+st.loss+'% | WAN '+(ws.avg===null?'—':ws.avg.toFixed(1))+'ms')+'">نسخ تقرير التشخيص</button></div>');
     };
-    samples=[]; draw(true);
-    for(let i=0;i<4;i++){
-      try{const res=await api('POST','ping',{address:host,count:'1'});const row=Array.isArray(res)?res.find(x=>x.time||x.status)||res[0]:res;samples.push(pingMs(row));}
-      catch(_){samples.push(null);}
-      draw(i<3);
-    }
+    const one=async(target,idx)=>{try{const r=await api('POST','ping',{address:target,count:'1',size:String(sizeBytes)});const row=Array.isArray(r)?r.find(x=>x.time||x.status)||r[0]:r;return pingMs(row);}catch(_){return null;}};
+    const quick=async()=>{if(busyPing)return;busyPing=true;pulseLive=false;mode='quick';samples=[];wanSamples=[];draw(true);for(let i=0;i<6;i++){samples.push(await one(host,i));draw(i<5);wanSamples.push(await one('1.1.1.1',i));draw(i<5);}busyPing=false;draw(false);};
+    window.__novaPulse={stop:()=>{pulseLive=false;busyPing=false;draw(false);}};
+    draw(false);quick();
   }
 
   function openSubscriberCommand(id){
