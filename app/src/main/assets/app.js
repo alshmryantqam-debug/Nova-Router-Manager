@@ -738,7 +738,7 @@
     const on=new Map(R.act.map(x=>[x.name,x])),td=today(),d3=addd(td,3),term=q.toLowerCase(),RT={};
     R.ifs.forEach(i=>{if(i.name&&i.name[0]=='<')RT[i.name.replace(/^<[a-z0-9]+-/,'').replace(/>$/,'')]=i;});
     const SORT={exp:(a,b)=>(a.e||'9').localeCompare(b.e||'9'),name:(a,b)=>a.x.name.localeCompare(b.x.name),on:(a,b)=>(!!b.a-!!a.a)||a.x.name.localeCompare(b.x.name),rate:(a,b)=>((b.r?(b.r.tx||0)+(b.r.rx||0):-1)-(a.r?(a.r.tx||0)+(a.r.rx||0):-1))};
-    const L=R.sec.map(x=>({x,e:exp(x),a:on.get(x.name),d:+C.debt[x.name]||0,r:RT[x.name],tower:(String(x.comment||'').match(/(?:^|\\s)#tower=([^;#]+)/i)||[])[1]||''})).filter(o=>(!towerFilter||o.tower===towerFilter)&&(F=='all'||(F=='on'&&!!o.a&&o.x.disabled!=='true')||(F=='idle'&&!o.a&&o.x.disabled!=='true')||(F=='exp'&&o.e&&o.e<td)||(F=='soon'&&o.e&&o.e>=td&&o.e<=d3)||(F=='debt'&&o.d>0)||(F=='off'&&o.x.disabled=='true'))&&(!term||(o.x.name+' '+(o.x.comment||'')+' '+(C.ph[o.x.name]||'')+' '+(o.x.profile||'')).toLowerCase().includes(term))).sort(SORT[so]||SORT.exp);
+    const L=R.sec.map(x=>({x,e:exp(x),a:on.get(x.name),d:+C.debt[x.name]||0,r:RT[x.name],tower:(String(x.comment||'').match(/(?:^|\s)#tower=([^;#]+)/i)||[])[1]||''})).filter(o=>(!towerFilter||o.tower===towerFilter)&&(F=='all'||(F=='on'&&!!o.a&&o.x.disabled!=='true')||(F=='idle'&&!o.a&&o.x.disabled!=='true')||(F=='exp'&&o.e&&o.e<td)||(F=='soon'&&o.e&&o.e>=td&&o.e<=d3)||(F=='debt'&&o.d>0)||(F=='off'&&o.x.disabled=='true'))&&(!term||(o.x.name+' '+(o.x.comment||'')+' '+(C.ph[o.x.name]||'')+' '+(o.x.profile||'')).toLowerCase().includes(term))).sort(SORT[so]||SORT.exp);
     return L.slice(0,lim).map(({x,e,a,d,r})=>{
       const c=x.disabled=='true'?'o':a?'g':'r',ex=e&&e<td,rx=a&&r?(+r.rx||0):0,tx=a&&r?(+r.tx||0):0,paid=isPaid(x);
       return `<div class="pc subscriber-card nova-sub-card ${c} ${SEL.has(x['.id'])?'sel':''}" data-a="prow" data-id="${esc(x['.id'])}">
@@ -773,7 +773,7 @@
       ${(() => {
         const groups = new Map();
         R.sec.forEach(s => {
-          const tag = (String(s.comment||'').match(/(?:^|\\s)#tower=([^;#]+)/i)||[])[1];
+          const tag = (String(s.comment||'').match(/(?:^|\s)#tower=([^;#]+)/i)||[])[1];
           if (!tag) return;
           const g = groups.get(tag) || {total:0,online:0};
           g.total++;
