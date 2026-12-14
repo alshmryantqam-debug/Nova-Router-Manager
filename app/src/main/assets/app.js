@@ -680,13 +680,19 @@
   };
   const speedGauge = (rx, tx, profile, connected) => {
     const cap = subscriberRateLimit(profile);
-    const pct = Math.max(0, Math.min(100, Math.round(Math.max(cap.down ? rx/cap.down : 0, cap.up ? tx/cap.up : 0)*100)));
-    const color = !connected ? 'var(--muted)' : pct >= 85 ? 'var(--er)' : pct >= 60 ? 'var(--wn)' : 'var(--ok)';
-    const circumference = 157.08;
+    const raw = String(profile || '').trim().match(/([0-9]+(?:\.[0-9]+)?)\s*([kmg])?/i);
+    const namedMbps = raw ? (+raw[1] * ((raw[2]||'m').toLowerCase()==='g'?1000:(raw[2]||'m').toLowerCase()==='k'?1/1024:1)) : 0;
+    const planMbps = cap.down > 0 ? cap.down / 1e6 : namedMbps;
+    const currentMbps = Math.max(0, rx / 1e6);
+    const ratio = connected && planMbps > 0 ? Math.min(1, Math.max(.05, currentMbps / planMbps)) : 0;
+    const color = !connected ? '#334155' : ratio >= .85 ? '#EF4444' : ratio >= .60 ? '#F59E0B' : '#10B981';
+    const circumference = 2 * Math.PI * 28;
+    const dashOffset = circumference * (1 - ratio);
+    const unit = currentMbps >= 1 ? 'Mbps' : 'Kbps';
+    const value = currentMbps >= 1 ? currentMbps.toFixed(1) : String(Math.round(currentMbps * 1024));
     return `<div class="sub-gauge" style="--gauge-color:${color}">
-      <svg viewBox="0 0 64 64"><circle class="track" cx="32" cy="32" r="25"/><circle class="progress" cx="32" cy="32" r="25" style="stroke-dasharray:${circumference*pct/100} ${circumference}"/></svg>
-      <span class="gauge-value">${connected ? (rx/1e6).toFixed(1) : '—'}</span><small>Mbps</small><i class="gauge-dot"></i>
-      <em>${connected && cap.down ? pct+'%' : connected ? 'حي' : 'OFF'}</em>
+      <svg viewBox="0 0 64 64" aria-hidden="true"><circle class="track" cx="32" cy="32" r="28"/><circle class="progress" cx="32" cy="32" r="28" style="stroke-dasharray:${circumference};stroke-dashoffset:${dashOffset}"/></svg>
+      <span class="gauge-value">${connected ? value : '—'}</span><small>${connected ? unit : 'OFF'}</small>
     </div>`;
   };
 
@@ -719,6 +725,7 @@
           ${a && r ? `<div class="sub-speeds"><span>↓ ${(rx/1e6).toFixed(2)} Mbps</span><span>↑ ${(tx/1e6).toFixed(2)} Mbps</span></div>` : ''}
         </div>
         <div class="sub-gauge-wrap">${speedGauge(rx, tx, x.profile, !!a && x.disabled !== 'true')}
+          ${a && x.disabled !== 'true' ? '<span class="live-badge"><i></i>حي</span>' : '<span class="live-badge offline">غير متصل</span>'}
           <button class="ping-mini" data-a="pping" data-ip="${esc(a && a.address || '')}" data-name="${esc(x.name)}" ${!a || !a.address ? 'disabled' : ''}>PING</button>
         </div></div>`;
     }).join('') + (L.length > lim ? `<button class="bt" data-a="more">عرض المزيد (${L.length - lim})</button>` : '') || '<div class="em">لا نتائج</div>';
@@ -1209,7 +1216,16 @@
       const ok = samples.filter(v => v !== null), loss = samples.length ? Math.round((samples.length-ok.length)/samples.length*100) : 0;
       const avg = ok.length ? ok.reduce((x,y)=>x+y,0)/ok.length : null, min = ok.length ? Math.min(...ok) : null, max = ok.length ? Math.max(...ok) : null;
       const jitter = ok.length>1 ? ok.slice(1).reduce((x,v,i)=>x+Math.abs(v-ok[i]),0)/(ok.length-1) : null;
-      const bars = samples.map(v=>`<i class="${v===null?'lost':''}" style="height:${v===null?7:Math.max(8,Math.min(48,48-v*.7))}px"></i>`).join('');
+      const valid = samples.filter(v => v !== null);
+      const minVal = valid.length ? Math.max(0, Math.min(...valid) - 4) : 0;
+      const maxVal = valid.length ? Math.max(Math.max(...valid) + 4, minVal + 10) : 10;
+      const bars = samples.map((ms,index) => {
+        if (ms === null) return `<div class="latency-sample lost"><b>✕</b><i style="height:22%"></i><small>#${index+1}</small></div>`;
+        const normalized = (ms-minVal)/(maxVal-minVal);
+        const heightPct = Math.round(28+normalized*68);
+        const color = ms<=40 ? '#EAB308' : ms<=90 ? '#F97316' : '#EF4444';
+        return `<div class="latency-sample"><b>${ms.toFixed(1)}</b><i style="height:${heightPct}%;--sample-color:${color}"></i><small>#${index+1}</small></div>`;
+      }).join('');
       const status = !samples.length ? 'جارٍ بدء الفحص' : loss ? 'فقد حزم — يلزم التحقق' : jitter>20 || max>120 ? 'تذبذب يحتاج مراجعة' : avg<=30 ? 'استجابة ممتازة' : avg<=80 ? 'استجابة جيدة' : 'زمن استجابة مرتفع';
       sheet(`<div class="latency-head"><div><span class="eyebrow">NOVA • NETWORK DIAGNOSTICS</span><h2>فحص زمن الاستجابة</h2><p>${esc(name||'المشترك')} • ${esc(host)}</p></div><div class="latency-orb"><b>${avg===null?'—':avg.toFixed(1)}</b><small>ms AVG</small></div></div>
         <div class="latency-route"><span>⌂<small>مركز الشبكة</small></span><i class="${running?'active':''}"></i><span>●<small>المشترك</small></span></div>
