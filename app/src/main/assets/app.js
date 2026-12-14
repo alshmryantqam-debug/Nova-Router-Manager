@@ -701,14 +701,15 @@
     const on=new Map(R.act.map(x=>[x.name,x])),td=today(),d3=addd(td,3),term=q.toLowerCase(),RT={};
     R.ifs.forEach(i=>{if(i.name&&i.name[0]=='<')RT[i.name.replace(/^<[a-z0-9]+-/,'').replace(/>$/,'')]=i;});
     const SORT={exp:(a,b)=>(a.e||'9').localeCompare(b.e||'9'),name:(a,b)=>a.x.name.localeCompare(b.x.name),on:(a,b)=>(!!b.a-!!a.a)||a.x.name.localeCompare(b.x.name),rate:(a,b)=>((b.r?(b.r.tx||0)+(b.r.rx||0):-1)-(a.r?(a.r.tx||0)+(a.r.rx||0):-1))};
-    const L=R.sec.map(x=>({x,e:exp(x),a:on.get(x.name),d:+C.debt[x.name]||0,r:RT[x.name]})).filter(o=>(F=='all'||(F=='on'&&o.a)||(F=='exp'&&o.e&&o.e<td)||(F=='soon'&&o.e&&o.e>=td&&o.e<=d3)||(F=='debt'&&o.d>0)||(F=='off'&&o.x.disabled=='true'))&&(!term||(o.x.name+' '+(o.x.comment||'')+' '+(C.ph[o.x.name]||'')+' '+(o.x.profile||'')).toLowerCase().includes(term))).sort(SORT[so]||SORT.exp);
+    const L=R.sec.map(x=>({x,e:exp(x),a:on.get(x.name),d:+C.debt[x.name]||0,r:RT[x.name]})).filter(o=>(F=='all'||(F=='on'&&!!o.a&&o.x.disabled!=='true')||(F=='idle'&&!o.a&&o.x.disabled!=='true')||(F=='exp'&&o.e&&o.e<td)||(F=='soon'&&o.e&&o.e>=td&&o.e<=d3)||(F=='debt'&&o.d>0)||(F=='off'&&o.x.disabled=='true'))&&(!term||(o.x.name+' '+(o.x.comment||'')+' '+(C.ph[o.x.name]||'')+' '+(o.x.profile||'')).toLowerCase().includes(term))).sort(SORT[so]||SORT.exp);
     return L.slice(0,lim).map(({x,e,a,d,r})=>{
       const c=x.disabled=='true'?'o':a?'g':'r',ex=e&&e<td,rx=a&&r?(+r.rx||0):0,tx=a&&r?(+r.tx||0):0,paid=isPaid(x);
       return `<div class="pc subscriber-card nova-sub-card ${c} ${SEL.has(x['.id'])?'sel':''}" data-a="prow" data-id="${esc(x['.id'])}">
         <div class="sub-left"><button class="sub-menu-btn" data-a="pcommand" data-id="${esc(x['.id'])}">⋮</button><button class="ping-mini" data-a="pping" data-ip="${esc(a&&a.address||'')}" data-name="${esc(x.name)}" ${!a||!a.address?'disabled':''}>PING</button></div>
-        <div class="i sub-identity"><b>${esc(x.name)}</b><small>${esc(x.profile||'default')} • ${a?'متصل '+fu(a.uptime):x.disabled=='true'?'موقوف':'غير متصل'}</small>
-          <div class="tg"><span class="ch">${esc(x.profile||'default')}</span><span class="ch ${c}">${x.disabled=='true'?'معطّل':a?'نشط':'غير متصل'}</span>${paid?'<span class="ch paid-chip">$ مدفوع</span>':''}${e?`<span class="ch ${ex?'r':e<=d3?'o':''}">${ex?'منتهي':'ينتهي'} ${e.slice(5)}</span>`:''}${d>0&&canFinance()?`<span class="ch o">دين ${fmtN(d)}</span>`:''}</div>
-          ${a&&r?`<div class="sub-speeds"><span>↓ ${(rx/1e6).toFixed(2)} Mbps</span><span>↑ ${(tx/1e6).toFixed(2)} Mbps</span></div>`:''}
+        <div class="i sub-identity"><b>${esc(x.name)}</b><small>${esc(x.profile||'default')} • ${a?'متصل منذ '+fu(a.uptime):x.disabled=='true'?'الحساب موقوف':'بانتظار الاتصال'}</small>
+          <div class="tg"><span class="ch">${esc(x.profile||'default')}</span><span class="ch ${c}">${x.disabled=='true'?'معطّل':a?'متصل':'غير متصل'}</span>${paid?'<span class="ch paid-chip">$ مدفوع</span>':''}${e?`<span class="ch ${ex?'r':e<=d3?'o':''}">${ex?'منتهي':'ينتهي'} ${e.slice(5)}</span>`:''}${d>0&&canFinance()?`<span class="ch o">دين ${fmtN(d)}</span>`:''}</div>
+          <div class="ppp-meta">${a&&a.address?`<span>IP <b dir="ltr">${esc(a.address)}</b></span>`:''}${C.ph[x.name]?`<span>هاتف <b dir="ltr">${esc(C.ph[x.name])}</b></span>`:''}${x.comment?`<span class="ppp-note">${esc(String(x.comment).split(';').slice(1).join(';').trim()||String(x.comment).split(';')[0])}</span>`:''}</div>
+          ${a&&r?`<div class="sub-speeds"><span>↓ ${(rx/1e6).toFixed(2)} Mbps</span><span>↑ ${(tx/1e6).toFixed(2)} Mbps</span><small>سرعة جلسة PPPoE</small></div>`:''}
         </div><div class="sub-gauge-wrap">${speedGauge(rx,tx,x.profile,!!a&&x.disabled!=='true')}${a&&x.disabled!=='true'?'<span class="live-badge"><i></i>حي</span>':'<span class="live-badge offline">غير متصل</span>'}${paid?'<span class="paid-corner">$</span>':''}</div>
       </div>`;
     }).join('')+(L.length>lim?`<button class="bt" data-a="more">عرض المزيد (${L.length-lim})</button>`:'')||'<div class="em">لا نتائج</div>';
@@ -718,10 +719,23 @@
     const ex = R.sec.filter(x => exp(x) && exp(x) < td).length;
     const sn = R.sec.filter(x => exp(x) && exp(x) >= td && exp(x) <= d3).length;
     const deb = R.sec.filter(x => (+C.debt[x.name] || 0) > 0).length;
-    return pt('router', 'البرودباند', R.sec.length + ' مشترك • ' + R.act.length + ' متصل الآن') +
-      `<div class="sts">
+    const activeCount=R.act.filter(a=>{const s=R.sec.find(x=>x.name===a.name);return s&&s.disabled!=='true';}).length;
+    const wan=wanOf(),wanDown=(+R.liveRx||0)/1e6,wanUp=(+R.liveTx||0)/1e6;
+    return pt('router', 'البرودباند', R.sec.length + ' حساب PPPoE • ' + activeCount + ' متصل') +
+      `<section class="ppp-overview">
+        <div class="ppp-overview-head"><div><span class="ppp-eyebrow">NOVA BROADBAND CONTROL</span><b>مركز إدارة المشتركين</b><small>حالة PPPoE مباشرة من الراوتر</small></div><span class="ppp-live"><i></i> مباشر</span></div>
+        <div class="ppp-kpis">
+          <div><small>إجمالي الحسابات</small><b>${fmtN(R.sec.length)}</b></div>
+          <div><small>متصل الآن</small><b class="good">${fmtN(activeCount)}</b></div>
+          <div><small>غير متصل</small><b>${fmtN(Math.max(0,R.sec.filter(x=>x.disabled!=='true').length-activeCount))}</b></div>
+          <div><small>بروفايلات</small><b>${fmtN(R.pprof.length)}</b></div>
+        </div>
+        <div class="ppp-wan"><span>حركة الإنترنت العامة • ${esc(wan.name||'WAN غير محدد')}</span><div><b>↓ ${wanDown.toFixed(2)} Mbps</b><b>↑ ${wanUp.toFixed(2)} Mbps</b></div><small>هذه سرعة الواجهة المختارة وليست سرعة مشترك فردي</small></div>
+      </section>
+      <div class="sts">
         ${stt('all', R.sec.length, 'الكل')}
-        ${stt('on', R.act.length, 'متصل', 'g')}
+        ${stt('on', activeCount, 'متصل', 'g')}
+        ${stt('idle', Math.max(0,R.sec.filter(x=>x.disabled!=='true').length-activeCount), 'غير متصل')}
         ${stt('soon', sn, 'قريباً', 'o')}
         ${stt('exp', ex, 'منتهي', 'r')}
         ${canFinance() ? stt('debt', deb, 'مديون', 'o') : ''}
