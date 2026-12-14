@@ -1324,9 +1324,9 @@
     const s = R.sec.find(x => x['.id'] == id); if (!s) return;
     const act = R.act.find(a => a.name == s.name);
     const eDate = exp(s), ph = C.ph[s.name] || '', db = +C.debt[s.name] || 0;
-    const towerMatch = String(s.comment || '').match(/(?:^|\\s)#tower=([^;#\\s]+)/i);
+    const towerMatch = String(s.comment || '').match(/(?:^|\s)#tower=([^;#]+)/i);
     const towerName = towerMatch ? towerMatch[1] : '';
-    const note = String(s.comment || '').replace(/^\d{4}-\d{2}-\d{2}[ \d:]*;?/, '').replace(/(?:^|\\s)#tower=[^;#\\s]+/i, ' ').trim();
+    const note = String(s.comment || '').replace(/^\d{4}-\d{2}-\d{2}[ \d:]*;?/, '').replace(/(?:^|\s)#tower=[^;#]+/i, ' ').trim();
     const profOpts = (R.pprof.length ? R.pprof.map(p => p.name) : ['2M', '3M', '4M', '5M', '7M', '10M']).map(p => `<option value="${esc(p)}" ${s.profile == p ? 'selected' : ''}>${esc(p)}</option>`).join('');
 
     sheet(`
