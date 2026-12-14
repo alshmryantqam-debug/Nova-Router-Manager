@@ -418,3 +418,29 @@ pre{font-family:ui-monospace,monospace;font-size:12px;direction:ltr;text-align:l
 .latency-bars i.lost{background:var(--er);height:7px!important}
 .latency-bars span{font-size:10px;color:var(--muted);align-self:center}
 @media(max-width:370px){.sub-gauge-wrap{width:66px;flex-basis:66px}.sub-gauge{width:60px;height:60px}.subscriber-card{gap:7px;padding:11px 9px}.latency-metrics{gap:5px}.latency-metrics>div{padding:9px 4px}}
+
+
+/* Precision refinements — Nova v8 Obsidian & Gold */
+.sub-gauge{width:68px;height:68px;filter:none;color:var(--gauge-color)}
+.sub-gauge svg{transform:rotate(-90deg);overflow:visible}
+.sub-gauge circle{fill:none}
+.sub-gauge .track{stroke:#243044;stroke-width:5.5}
+.sub-gauge .progress{stroke:var(--gauge-color);stroke-width:6;stroke-linecap:round;filter:drop-shadow(0 0 6px color-mix(in srgb,var(--gauge-color) 45%,transparent));transition:stroke-dashoffset .45s ease,stroke .25s ease}
+.sub-gauge .gauge-value{font-size:15px;line-height:1;margin:0;color:var(--text);font-variant-numeric:tabular-nums}
+.sub-gauge>small{font-size:9.5px;line-height:1;margin:3px 0 0;color:#94A3B8;z-index:1}
+.sub-gauge-wrap{gap:6px}
+.sub-gauge .gauge-dot,.sub-gauge em{display:none!important}
+.live-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:700;color:#34D399;background:rgba(16,185,129,.14);border:1px solid rgba(16,185,129,.35);white-space:nowrap;line-height:1.35}
+.live-badge i{width:6px;height:6px;border-radius:50%;background:#10B981;box-shadow:0 0 5px rgba(16,185,129,.55)}
+.live-badge.offline{color:#94A3B8;background:rgba(100,116,139,.12);border-color:rgba(100,116,139,.3)}
+.live-badge.offline i{display:none}
+#app:has(.subscriber-card) .pg{padding-bottom:112px}
+.latency-chart{padding:12px 10px 9px}
+.latency-bars{height:88px;display:flex;align-items:stretch;justify-content:center;gap:14px;padding:0 4px}
+.latency-sample{height:100%;min-width:34px;flex:0 1 44px;display:grid;grid-template-rows:18px 1fr 16px;justify-items:center;align-items:end;gap:0}
+.latency-sample>b{font:600 10px ui-monospace,monospace;color:#E2E8F0;direction:ltr;align-self:start;white-space:nowrap}
+.latency-sample>i{display:block;width:18px;max-height:54px;min-height:8px;align-self:end;border-radius:6px 6px 3px 3px;background:var(--sample-color,#D4AF6A);box-shadow:0 0 8px color-mix(in srgb,var(--sample-color,#D4AF6A) 30%,transparent)}
+.latency-sample>small{font:600 9px ui-monospace,monospace;color:#64748B;align-self:end}
+.latency-sample.lost>b{color:#EF4444}
+.latency-sample.lost>i{background:#EF4444;box-shadow:0 0 8px rgba(239,68,68,.3)}
+@media(max-width:370px){.latency-bars{gap:10px}.latency-sample{min-width:30px}}
