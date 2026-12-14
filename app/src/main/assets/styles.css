@@ -444,3 +444,33 @@ pre{font-family:ui-monospace,monospace;font-size:12px;direction:ltr;text-align:l
 .latency-sample.lost>b{color:#EF4444}
 .latency-sample.lost>i{background:#EF4444;box-shadow:0 0 8px rgba(239,68,68,.3)}
 @media(max-width:370px){.latency-bars{gap:10px}.latency-sample{min-width:30px}}
+
+
+/* Nova v8 — Subscriber Command Center / RTL layout */
+#lst{padding-bottom:120px}
+.subscriber-card.nova-sub-card{display:flex;direction:rtl;align-items:center;gap:11px;padding:12px 11px;min-height:112px;position:relative;overflow:visible}
+.nova-sub-card>.av{display:none!important}
+.nova-sub-card .sub-identity{flex:1;min-width:0;text-align:right}
+.nova-sub-card .sub-identity>b{display:block;font-size:15px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nova-sub-card .sub-identity>small{display:block;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nova-sub-card .sub-speeds{gap:10px;font-size:10px;direction:ltr}
+.nova-sub-card .sub-gauge-wrap{width:72px;flex:0 0 72px;gap:5px;order:3}
+.nova-sub-card .sub-left{width:42px;flex:0 0 42px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;order:1}
+.nova-sub-card .sub-menu-btn{width:34px;height:34px;border-radius:12px;background:rgba(212,175,106,.13);border:1px solid rgba(212,175,106,.32);color:var(--g1);font-size:23px;line-height:1;display:grid;place-items:center}
+.nova-sub-card .sub-menu-btn:active{transform:scale(.94);background:rgba(212,175,106,.25)}
+.nova-sub-card .ping-mini{padding:6px 7px;font-size:8px;letter-spacing:.4px}
+.nova-sub-card .paid-corner{position:absolute;top:-3px;right:4px;width:17px;height:17px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(145deg,#f6e4b0,#b88a35);color:#17130a;font-size:10px;font-weight:900;box-shadow:0 0 10px rgba(212,175,106,.45)}
+.paid-chip{display:inline-flex;align-items:center;justify-content:center;border-radius:99px;padding:3px 8px;background:rgba(212,175,106,.17);border:1px solid rgba(212,175,106,.42);color:var(--g1);font-size:10px;font-weight:800;white-space:nowrap}
+.command-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:5px 0 12px;border-bottom:1px solid rgba(212,175,106,.16);margin-bottom:10px}
+.command-head h2{margin:4px 0}
+.command-head p{margin:0;direction:ltr;text-align:right;overflow-wrap:anywhere}
+.command-section{margin:14px 0}
+.command-section>b{display:block;color:var(--g2);font-size:12px;margin:0 3px 9px}
+.command-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.command-grid.main{grid-template-columns:repeat(2,minmax(0,1fr))}
+.command-grid button{min-height:70px;padding:10px 6px;border-radius:16px;background:linear-gradient(145deg,var(--surf2),var(--surf1));border:1px solid rgba(212,175,106,.2);color:var(--g1);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:11px;font-weight:700}
+.command-grid button svg{width:21px;height:21px;fill:var(--g2)}
+.command-grid button:disabled{opacity:.35}
+.command-grid button:active{transform:scale(.97)}
+.command-grid.main button{min-height:78px;background:linear-gradient(145deg,rgba(212,175,106,.16),var(--surf1));border-color:rgba(212,175,106,.36)}
+@media(max-width:370px){.subscriber-card.nova-sub-card{gap:7px;padding:10px 8px}.nova-sub-card .sub-gauge-wrap{width:64px;flex-basis:64px}.nova-sub-card .sub-left{width:36px;flex-basis:36px}.nova-sub-card .sub-menu-btn{width:31px;height:31px}.nova-sub-card .sub-identity>b{font-size:13px}.command-grid{gap:6px}}
