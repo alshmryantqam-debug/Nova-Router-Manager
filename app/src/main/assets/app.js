@@ -696,39 +696,22 @@
     </div>`;
   };
 
+  const isPaid = x => /(?:^|\s)#paid(?:\s|$)/i.test(String(x.comment || ''));
   function pRows() {
-    const on = new Map(R.act.map(x => [x.name, x])), td = today(), d3 = addd(td, 3), s = q.toLowerCase(), RT = {};
-    R.ifs.forEach(i => { if (i.name && i.name[0] == '<') RT[i.name.replace(/^<[a-z0-9]+-/, '').replace(/>$/, '')] = i; });
-    const SORT = {
-      exp: (a, b) => (a.e || '9').localeCompare(b.e || '9'),
-      name: (a, b) => a.x.name.localeCompare(b.x.name),
-      on: (a, b) => (!!b.a - !!a.a) || a.x.name.localeCompare(b.x.name),
-      rate: (a, b) => ((b.r ? (b.r.tx || 0) + (b.r.rx || 0) : -1) - (a.r ? (a.r.tx || 0) + (a.r.rx || 0) : -1))
-    };
-    const L = R.sec.map(x => ({ x, e: exp(x), a: on.get(x.name), d: +C.debt[x.name] || 0, r: RT[x.name] }))
-      .filter(o => (F == 'all' || (F == 'on' && o.a) || (F == 'exp' && o.e && o.e < td) || (F == 'soon' && o.e && o.e >= td && o.e <= d3) || (F == 'debt' && o.d > 0) || (F == 'off' && o.x.disabled == 'true')) &&
-        (!s || (o.x.name + ' ' + (o.x.comment || '') + ' ' + (C.ph[o.x.name] || '') + ' ' + (o.x.profile || '')).toLowerCase().includes(s)))
-      .sort(SORT[so] || SORT.exp);
-    return L.slice(0, lim).map(({ x, e, a, d, r }) => {
-      const c = x.disabled == 'true' ? 'o' : a ? 'g' : 'r', ex = e && e < td;
-      const cm = String(x.comment || '').replace(/^\d{4}-\d{2}-\d{2}[ \d:]*;?/, '').trim();
-      const rx = a && r ? (+r.rx || 0) : 0, tx = a && r ? (+r.tx || 0) : 0;
-      return `<div class="pc subscriber-card ${c} ${SEL.has(x['.id']) ? 'sel' : ''}" data-a="prow" data-id="${esc(x['.id'])}">
-        ${avt(x.name)}
-        <div class="i"><b>${esc(x.name)}</b>
-          <small>${esc(x.profile || 'default')} • ${a ? 'متصل ' + fu(a.uptime) : x.disabled == 'true' ? 'موقوف' : 'غير متصل'}</small>
-          <div class="tg"><span class="ch">${esc(x.profile || 'default')}</span>
-            <span class="ch ${c}">${x.disabled == 'true' ? 'معطّل' : a ? 'نشط' : 'غير متصل'}</span>
-            ${e ? `<span class="ch ${ex ? 'r' : e <= d3 ? 'o' : ''}">${ex ? 'منتهي' : 'ينتهي'} ${e.slice(5)}</span>` : ''}
-            ${d > 0 && canFinance() ? `<span class="ch o">دين ${fmtN(d)}</span>` : ''}
-          </div>
-          ${a && r ? `<div class="sub-speeds"><span>↓ ${(rx/1e6).toFixed(2)} Mbps</span><span>↑ ${(tx/1e6).toFixed(2)} Mbps</span></div>` : ''}
-        </div>
-        <div class="sub-gauge-wrap">${speedGauge(rx, tx, x.profile, !!a && x.disabled !== 'true')}
-          ${a && x.disabled !== 'true' ? '<span class="live-badge"><i></i>حي</span>' : '<span class="live-badge offline">غير متصل</span>'}
-          <button class="ping-mini" data-a="pping" data-ip="${esc(a && a.address || '')}" data-name="${esc(x.name)}" ${!a || !a.address ? 'disabled' : ''}>PING</button>
-        </div></div>`;
-    }).join('') + (L.length > lim ? `<button class="bt" data-a="more">عرض المزيد (${L.length - lim})</button>` : '') || '<div class="em">لا نتائج</div>';
+    const on=new Map(R.act.map(x=>[x.name,x])),td=today(),d3=addd(td,3),term=q.toLowerCase(),RT={};
+    R.ifs.forEach(i=>{if(i.name&&i.name[0]=='<')RT[i.name.replace(/^<[a-z0-9]+-/,'').replace(/>$/,'')]=i;});
+    const SORT={exp:(a,b)=>(a.e||'9').localeCompare(b.e||'9'),name:(a,b)=>a.x.name.localeCompare(b.x.name),on:(a,b)=>(!!b.a-!!a.a)||a.x.name.localeCompare(b.x.name),rate:(a,b)=>((b.r?(b.r.tx||0)+(b.r.rx||0):-1)-(a.r?(a.r.tx||0)+(a.r.rx||0):-1))};
+    const L=R.sec.map(x=>({x,e:exp(x),a:on.get(x.name),d:+C.debt[x.name]||0,r:RT[x.name]})).filter(o=>(F=='all'||(F=='on'&&o.a)||(F=='exp'&&o.e&&o.e<td)||(F=='soon'&&o.e&&o.e>=td&&o.e<=d3)||(F=='debt'&&o.d>0)||(F=='off'&&o.x.disabled=='true'))&&(!term||(o.x.name+' '+(o.x.comment||'')+' '+(C.ph[o.x.name]||'')+' '+(o.x.profile||'')).toLowerCase().includes(term))).sort(SORT[so]||SORT.exp);
+    return L.slice(0,lim).map(({x,e,a,d,r})=>{
+      const c=x.disabled=='true'?'o':a?'g':'r',ex=e&&e<td,rx=a&&r?(+r.rx||0):0,tx=a&&r?(+r.tx||0):0,paid=isPaid(x);
+      return `<div class="pc subscriber-card nova-sub-card ${c} ${SEL.has(x['.id'])?'sel':''}" data-a="prow" data-id="${esc(x['.id'])}">
+        <div class="sub-left"><button class="sub-menu-btn" data-a="pcommand" data-id="${esc(x['.id'])}">⋮</button><button class="ping-mini" data-a="pping" data-ip="${esc(a&&a.address||'')}" data-name="${esc(x.name)}" ${!a||!a.address?'disabled':''}>PING</button></div>
+        <div class="i sub-identity"><b>${esc(x.name)}</b><small>${esc(x.profile||'default')} • ${a?'متصل '+fu(a.uptime):x.disabled=='true'?'موقوف':'غير متصل'}</small>
+          <div class="tg"><span class="ch">${esc(x.profile||'default')}</span><span class="ch ${c}">${x.disabled=='true'?'معطّل':a?'نشط':'غير متصل'}</span>${paid?'<span class="ch paid-chip">$ مدفوع</span>':''}${e?`<span class="ch ${ex?'r':e<=d3?'o':''}">${ex?'منتهي':'ينتهي'} ${e.slice(5)}</span>`:''}${d>0&&canFinance()?`<span class="ch o">دين ${fmtN(d)}</span>`:''}</div>
+          ${a&&r?`<div class="sub-speeds"><span>↓ ${(rx/1e6).toFixed(2)} Mbps</span><span>↑ ${(tx/1e6).toFixed(2)} Mbps</span></div>`:''}
+        </div><div class="sub-gauge-wrap">${speedGauge(rx,tx,x.profile,!!a&&x.disabled!=='true')}${a&&x.disabled!=='true'?'<span class="live-badge"><i></i>حي</span>':'<span class="live-badge offline">غير متصل</span>'}${paid?'<span class="paid-corner">$</span>':''}</div>
+      </div>`;
+    }).join('')+(L.length>lim?`<button class="bt" data-a="more">عرض المزيد (${L.length-lim})</button>`:'')||'<div class="em">لا نتائج</div>';
   }
   function pppPage() {
     const td = today(), d3 = addd(td, 3);
@@ -1243,6 +1226,18 @@
     }
   }
 
+  function openSubscriberCommand(id){
+    const x=R.sec.find(z=>z['.id']==id);if(!x)return;const act=R.act.find(z=>z.name===x.name),ip=act&&act.address||'',paid=isPaid(x);
+    sheet(`<div class="command-head"><div><span class="eyebrow">NOVA • SUBSCRIBER CONTROL</span><h2>${esc(x.name)}</h2><p>${esc(ip||'غير متصل')} • ${esc(x.profile||'default')} • ${esc(exp(x)||'—')}</p></div><span class="paid-chip">${paid?'$ مدفوع':'غير مدفوع'}</span></div>
+    <button class="bt ${paid?'ok':'pr'}" data-a="ppaid" data-id="${esc(id)}">${paid?'إلغاء علامة الدفع':'$ تسجيل الدفع'}</button>
+    <div class="command-section"><b>الإجراءات الرئيسية</b><div class="command-grid main">
+    <button data-a="prenew" data-id="${esc(id)}">${ic('cal')}<span>تجديد وتسديد</span></button><button data-a="pturbo" data-id="${esc(id)}">${ic('zap')}<span>Turbo Boost</span></button><button data-a="pping" data-ip="${esc(ip)}" data-name="${esc(x.name)}" ${!ip?'disabled':''}>${ic('gauge')}<span>فحص Ping</span></button><button data-a="pkickname" data-id="${esc(id)}" ${!act?'disabled':''}>${ic('power')}<span>قطع الاتصال</span></button></div></div>
+    <div class="command-section"><b>أدوات الفني</b><div class="command-grid">
+    <button data-a="pweb" data-ip="${esc(ip)}" ${!ip?'disabled':''}>${ic('globe')}<span>راوتر المشترك</span></button><button data-a="pgps" data-id="${esc(id)}">${ic('radar')}<span>موقع GPS</span></button><button data-a="pdet" data-id="${esc(id)}">${ic('grid')}<span>الصفحة الكاملة</span></button><button data-a="peditcmd" data-id="${esc(id)}">${ic('edit')}<span>تعديل الحساب</span></button></div></div>
+    <div class="command-section"><b>الإدارة والمشاركة</b><div class="command-grid">
+    <button data-a="preceiptcmd" data-id="${esc(id)}">${ic('receipt')}<span>إيصال الاشتراك</span></button><button data-a="pcopycmd" data-id="${esc(id)}">${ic('copy')}<span>نسخ المعلومات</span></button><button data-a="pselectcmd" data-id="${esc(id)}">${ic('check')}<span>تحديد جماعي</span></button><button data-a="ptog" data-id="${esc(id)}">${ic('pause')}<span>${x.disabled==='true'?'تفعيل':'تعطيل'}</span></button></div><button class="bt dg" data-a="pdelconfirm" data-id="${esc(id)}" data-n="${esc(x.name)}">${ic('trash')} حذف الحساب</button></div>`);
+  }
+
   function openPppDetail(id) {
     const s = R.sec.find(x => x['.id'] == id); if (!s) return;
     const act = R.act.find(a => a.name == s.name);
@@ -1392,7 +1387,7 @@
     if (a == 'prow') {
       if (Date.now() - lpAt < 650) return;
       if (SEL.size) { SEL.has(btn.dataset.id) ? SEL.delete(btn.dataset.id) : SEL.add(btn.dataset.id); buzz(); render(); return; }
-      openPppDetail(btn.dataset.id); return;
+      openSubscriberCommand(btn.dataset.id); return;
     }
     if (a == 'bclr') { SEL.clear(); render(); return; }
     if (a == 'bren') {
@@ -1436,6 +1431,20 @@
     if (a == 'pping' || a == 'ppingagain') { openLatencyCheck(btn.dataset.ip || '', btn.dataset.name || ''); return; }
     if (a == 'ppinginternet') { toast('فحص الإنترنت الخارجي من الراوتر…'); try { const res=await api('POST','ping',{address:'8.8.8.8',count:'4'}); const vals=(Array.isArray(res)?res:[]).map(pingMs).filter(v=>v!==null); const avg=vals.length?vals.reduce((x,y)=>x+y,0)/vals.length:null; sheet('<h2>مقارنة الإنترنت الخارجي</h2><div class="latency-status '+(avg!==null?'good':'bad')+'">'+(avg===null?'لا توجد استجابة من 8.8.8.8':'متوسط الإنترنت الخارجي '+avg.toFixed(1)+' ms • '+vals.length+'/4')+'</div><button class="bt pr" data-a="close">إغلاق</button>'); } catch(ex){toast(errAr(ex.message));} return; }
     if (a == 'ppingcopy') { const report='فحص Nova للمشترك '+(btn.dataset.name||'')+' ('+btn.dataset.host+')\\n'+btn.dataset.report; if(NA&&NA.copyText) NA.copyText(report); else {const t=document.createElement('textarea');t.value=report;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove();} toast('تم نسخ التقرير'); return; }
+    if(a=='pcommand'){openSubscriberCommand(btn.dataset.id);return;}
+    if(a=='ppaid'){const x=R.sec.find(z=>z['.id']==btn.dataset.id);if(!x)return;const was=isPaid(x),raw=String(x.comment||''),clean=raw.replace(/(?:^|\\s)#paid(?=\\s|$)/ig,' ').replace(/\\s+/g,' ').trim(),comment=was?clean:(clean?clean+' ':'')+'#paid';try{await api('PATCH','ppp/secret/'+x['.id'],{comment});await LD.ppp();openSubscriberCommand(x['.id']);toast(was?'تم إلغاء الدفع':'تم تسجيل الدفع');}catch(ex){toast(errAr(ex.message));}return;}
+    if(a=='pkickname'){const x=R.sec.find(z=>z['.id']==btn.dataset.id),act=x&&R.act.find(z=>z.name===x.name);if(!act)return;try{await api('DELETE','ppp/active/'+act['.id']);await poll(true);openSubscriberCommand(x['.id']);toast('تم فصل الجلسة');}catch(ex){toast(errAr(ex.message));}return;}
+    if(a=='pweb'){const ip=btn.dataset.ip;if(!ip)return;sheet('<h2>الدخول إلى راوتر المشترك</h2><p style="direction:ltr">'+esc(ip)+'</p><div class="row3"><button class="bt" data-a="pwebgo" data-ip="'+esc(ip)+'" data-port="80">80</button><button class="bt" data-a="pwebgo" data-ip="'+esc(ip)+'" data-port="8080">8080</button><button class="bt" data-a="pwebgo" data-ip="'+esc(ip)+'" data-port="8443">8443</button></div>');return;}
+    if(a=='pwebgo'){openExt((btn.dataset.port==='8443'?'https://':'http://')+btn.dataset.ip+':'+btn.dataset.port);return;}
+    if(a=='pgps'){const x=R.sec.find(z=>z['.id']==btn.dataset.id);if(!x)return;const p=C.gps&&C.gps[x.name]||{};sheet('<h2>موقع المشترك</h2><label class="lb">Latitude</label><input class="in" id="gps_lat" style="direction:ltr" value="'+esc(p.lat||'')+'"><label class="lb">Longitude</label><input class="in" id="gps_lng" style="direction:ltr" value="'+esc(p.lng||'')+'"><button class="bt pr" data-a="pgpssave" data-id="'+esc(x['.id'])+'">حفظ الموقع</button><button class="bt" data-a="pgpsopen" data-id="'+esc(x['.id'])+'">فتح Google Maps</button>');return;}
+    if(a=='pgpssave'){const x=R.sec.find(z=>z['.id']==btn.dataset.id),lat=+$('#gps_lat').value,lng=+$('#gps_lng').value;if(!x||!$('#gps_lat').value||!$('#gps_lng').value||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180){toast('إحداثيات غير صحيحة');return;}if(!C.gps)C.gps={};C.gps[x.name]={lat,lng};sv();toast('تم حفظ الموقع محلياً');return;}
+    if(a=='pgpsopen'){const x=R.sec.find(z=>z['.id']==btn.dataset.id),p=x&&C.gps&&C.gps[x.name];if(!p){toast('احفظ إحداثيات الموقع أولاً');return;}openExt('https://maps.google.com/?q='+p.lat+','+p.lng);return;}
+    if(a=='peditcmd'){openPppDetail(btn.dataset.id);return;}if(a=='preceiptcmd'){openReceiptSheet(btn.dataset.id);return;}
+    if(a=='pcopycmd'){const x=R.sec.find(z=>z['.id']==btn.dataset.id),act=x&&R.act.find(z=>z.name===x.name);if(x)copyVal([x.name,'IP: '+(act&&act.address||'—'),'MAC: '+(x['caller-id']||'—'),'الباقة: '+x.profile].join('\\n'));return;}
+    if(a=='pselectcmd'){SEL.add(btn.dataset.id);close();render();return;}
+    if(a=='pdelconfirm'){sheet('<h2>تأكيد الحذف النهائي</h2><p>سيُحذف '+esc(btn.dataset.n)+' من الراوتر نهائياً.</p><button class="bt dg" data-a="pdel" data-id="'+esc(btn.dataset.id)+'">تأكيد الحذف</button><button class="bt" data-a="close">إلغاء</button>');return;}
+    if(a=='pturbo'){const x=R.sec.find(z=>z['.id']==btn.dataset.id);if(!x)return;const ps=R.pprof.filter(p=>/turbo|boost|open.?speed/i.test(p.name));if(!ps.length){toast('أنشئ بروفايل PPP باسم TURBO أو BOOST أولاً');return;}const opts=ps.map(p=>'<option value="'+esc(p.name)+'">'+esc(p.name)+'</option>').join('');sheet('<h2>Turbo Boost مؤقت</h2><p>يتطلب بروفايل سرعة مخصصاً؛ سيعاد البروفايل الأصلي تلقائياً.</p><select class="in" id="turbo_prof">'+opts+'</select><select class="in" id="turbo_duration"><option value="1h">ساعة</option><option value="6h">6 ساعات</option><option value="1d">24 ساعة</option><option value="0">دائم</option></select><button class="bt pr" data-a="pturbogo" data-id="'+esc(x['.id'])+'">تطبيق</button>');return;}
+    if(a=='pturbogo'){const x=R.sec.find(z=>z['.id']==btn.dataset.id);if(!x)return;const profile=$('#turbo_prof').value,d=$('#turbo_duration').value,original=x.profile,sched='NOVA_TURBO_'+String(x.name).replace(/[^a-zA-Z0-9_-]/g,'_');try{await api('PATCH','ppp/secret/'+x['.id'],{profile});if(d!=='0'){const interval=d==='1h'?'1:00:00':d==='6h'?'6:00:00':'1d',safeN=x.name.replace(/"/g,'\\"'),safeP=String(original).replace(/"/g,'\\"');await api('PUT','system/scheduler',{name:sched,interval,'on-event':'/ppp secret set [find where name="'+safeN+'"] profile="'+safeP+'"; /system scheduler remove [find where name="'+sched+'"]',policy:'read,write,policy,test'});}await LD.ppp();openSubscriberCommand(x['.id']);toast('تم تطبيق Turbo');}catch(ex){toast(errAr(ex.message));}return;}
     if (a == 'pdet') { openPppDetail(btn.dataset.id); return; }
     if (a == 'payParse') { openPaymentParser(''); return; }
     if (a == 'ppAnalyze') { runPaymentAnalysis(); return; }
