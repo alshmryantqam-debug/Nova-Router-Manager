@@ -380,6 +380,40 @@
     radar: () => loadRadarData(),
     auto: () => checkAutonomousStatus()
   };
+  // Nova v8.5 adapter: translate its REST-shaped calls to the existing native RouterOS Binary API.
+  window.NovaRouterRequest = async function (method, path, body) {
+    if (useDemo || !NA || !R.on) throw new Error('اتصل بالراوتر الحقيقي أولاً لتشغيل مركز نوفا الحصري');
+    method = String(method || 'GET').toUpperCase();
+    let raw = String(path || '').replace(/^\\/+/, '').replace(/^rest\\//i, '');
+    const qAt = raw.indexOf('?');
+    const resourceRaw = qAt >= 0 ? raw.slice(0, qAt) : raw;
+    const queryRaw = qAt >= 0 ? raw.slice(qAt + 1) : '';
+    const decode = value => decodeURIComponent(String(value || '').replace(/\\+/g, ' '));
+    const resource = resourceRaw.split('/').filter(Boolean).map(decode).join('/');
+    const extra = queryRaw ? queryRaw.split('&').filter(Boolean).map(pair => {
+      const at = pair.indexOf('=');
+      const key = decode(at >= 0 ? pair.slice(0, at) : pair);
+      const value = decode(at >= 0 ? pair.slice(at + 1) : '');
+      return key === '.proplist' ? '=.proplist=' + value : '?' + key + '=' + value;
+    }) : [];
+    if (!resource) throw new Error('مسار RouterOS غير صالح');
+    if (method === 'GET') return api('GET', resource, null, extra);
+    if (method === 'POST' && /\\/add$/i.test(resource)) {
+      return api('PUT', resource.replace(/\\/add$/i, ''), body || {});
+    }
+    if (method === 'POST' && /\\/remove$/i.test(resource)) {
+      const base = resource.replace(/\\/remove$/i, '');
+      const id = body && (body['.id'] || body.id);
+      if (!id) throw new Error('تعذر حذف العنصر: معرّف .id مفقود');
+      return api('DELETE', base + '/' + String(id));
+    }
+    if (method === 'POST') return api('POST', resource, body || {});
+    if (method === 'PATCH') return api('PATCH', resource, body || {});
+    if (method === 'DELETE') return api('DELETE', resource);
+    throw new Error('طريقة طلب غير مدعومة: ' + method);
+  };
+  window.NovaRefreshSubscribers = async function () { await LD.ppp(); };
+
 
   async function ld(...ps) {
     try { await Promise.all(ps.map(async x => { const r = await api('GET', x[1]); R[x[0]] = Array.isArray(r) ? r : []; })); }
@@ -1350,6 +1384,7 @@
 
     sheet(`
       <h2>${esc(s.name)}</h2>
+      <button class="bt pr" style="margin:8px 0 12px;width:100%" data-a="novaExclusive" data-id="${esc(id)}">✦ مركز نوفا الحصري 8.5</button>
       <p>${act ? 'متصل • IP: ' + esc(act.address) + ' • ' + fu(act.uptime) : 'غير متصل حالياً'}${db > 0 && canFinance() ? ' • <b style="color:var(--wn)">دين: ' + fmtN(db) + '</b>' : ''}</p>
       ${db > 0 && canFinance() ? `<div class="al" style="margin-bottom:8px">${ic('warn')} دين مستحق: <b>${fmtN(db)} ${esc(C.currency)}</b><button class="ch g" style="margin-right:auto" data-a="paydebt" data-n="${esc(s.name)}">تسديد الدين</button></div>` : ''}
       ${canFinance() ? `
@@ -1431,6 +1466,23 @@
     const btn = e.target.closest('[data-a]'); if (!btn) return;
     e.stopPropagation();
     const a = btn.dataset.a;
+    if (a === 'novaExclusive') {
+      const s = R.sec.find(x => x['.id'] == btn.dataset.id);
+      if (!s) { toast('تعذر العثور على بيانات المشترك'); return; }
+      if (!window.NovaExclusive) { toast('وحدات نوفا الحصري غير محمّلة'); return; }
+      if (useDemo || !NA || !R.on) { toast('اتصل بالراوتر الحقيقي أولاً'); return; }
+      const act = R.act.find(x => x.name === s.name);
+      window.NovaExclusive.openExclusiveHub({
+        username: s.name, name: s.name, displayName: s.comment || s.name,
+        comment: s.comment || '', profile: s.profile || '', plan: s.profile || '',
+        ip: act?.address || '', address: act?.address || '',
+        mac: act?.['caller-id'] || s['caller-id'] || '',
+        callerId: act?.['caller-id'] || s['caller-id'] || '',
+        uptime: act?.uptime || '', isPaid: !(Number(C.debt[s.name]) > 0),
+        debt: Number(C.debt[s.name]) || 0, phone: C.ph[s.name] || ''
+      });
+      return;
+    }
 
     if (a == 'close') { close(); return; }
     if (a == 'go') { close(); go(btn.dataset.p); return; }

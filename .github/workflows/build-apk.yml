@@ -15,6 +15,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Unpack Nova v8.5 APEX modules
+        run: |
+          set -euo pipefail
+          ARCHIVE="tools/Nova_v8_5_APEX_Arabic_GitHub.zip"
+          test -s "$ARCHIVE"
+          unzip -o "$ARCHIVE" -x "preview/*" "app/src/main/java/com/saifnet/routermanager/bridge/NovaShareBridge.kt" "NOVA_APEX_ARABIC_GUIDE.md"
+          test -s app/src/main/assets/nova_exclusive/nova_core.js
+          test -s app/src/main/assets/nova_exclusive/nova_security_growth.js
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
