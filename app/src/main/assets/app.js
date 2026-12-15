@@ -803,7 +803,7 @@
     const wan = wanOf(), wanDown = (+R.liveRx || 0) / 1e6, wanUp = (+R.liveTx || 0) / 1e6;
     const groups = new Map();
     R.sec.forEach(s => {
-      const tag = (String(s.comment || '').match(/(?:^|\\s)#tower=([^;#]+)/i) || [])[1];
+      const tag = (String(s.comment || '').match(/(?:^|\s)#tower=([^;#]+)/i) || [])[1];
       if (!tag) return;
       const g = groups.get(tag) || { total: 0, online: 0 };
       g.total++;
