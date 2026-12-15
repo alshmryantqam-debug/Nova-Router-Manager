@@ -1316,11 +1316,11 @@
   let pulseLive=false,pulseSeq=0;
   async function openLatencyCheck(host,name){
     if(!host){toast('المشترك غير متصل أو لا يملك عنوان IP');return;}
-    pulseLive=false;const runId=++pulseSeq;
-    let samples=[],busyPing=false,sizeBytes=64,mode='quick',internetResult=null;
+    pulseLive=false;pulseSeq++;
+    let samples=[],busyPing=false,sizeBytes=64,mode='quick',internetResult=null,internetChecked=false;
     const stats=arr=>{const v=arr.filter(x=>x!==null),avg=v.length?v.reduce((x,y)=>x+y,0)/v.length:null;return{v,avg,min:v.length?Math.min(...v):null,max:v.length?Math.max(...v):null,jitter:v.length>1?v.slice(1).reduce((x,y,i)=>x+Math.abs(y-v[i]),0)/(v.length-1):null,loss:arr.length?Math.round((arr.length-v.length)/arr.length*100):0};};
     const fmt=v=>v===null?'—':v.toFixed(1)+' مللي ثانية';
-    const report=()=>{const st=stats(samples);return 'تقرير مختبر زمن الاستجابة\nالمشترك: '+(name||'غير محدد')+'\nالعنوان: '+host+'\nمتوسط الاستجابة: '+fmt(st.avg)+'\nأقل زمن: '+fmt(st.min)+'\nأعلى زمن: '+fmt(st.max)+'\nالتذبذب: '+fmt(st.jitter)+'\nفقد الحزم: '+st.loss+'%\nفحص الإنترنت المرجعي: '+(internetResult===null?'لم يُفحص':fmt(internetResult))+'\nحجم الحزمة: '+sizeBytes+' بايت';};
+    const report=()=>{const st=stats(samples);return 'تقرير مختبر زمن الاستجابة\nالمشترك: '+(name||'غير محدد')+'\nالعنوان: '+host+'\nمتوسط الاستجابة: '+fmt(st.avg)+'\nأقل زمن: '+fmt(st.min)+'\nأعلى زمن: '+fmt(st.max)+'\nالتذبذب: '+fmt(st.jitter)+'\nفقد الحزم: '+st.loss+'%\nفحص الإنترنت المرجعي: '+(!internetChecked?'لم يُفحص':internetResult===null?'لا توجد استجابة':fmt(internetResult))+'\nحجم الحزمة: '+sizeBytes+' بايت';};
     const draw=running=>{
       const st=stats(samples),detailsOpen=!!document.querySelector('.pulse-more[open]');
       const status=!samples.length?(running?'جارٍ الاتصال بالمشترك…':'جاهز للفحص'):st.v.length===0?'لا توجد استجابة من المشترك':st.loss>0?'يوجد فقد في الحزم بنسبة '+st.loss+'%':st.jitter>20?'الاتصال متذبذب ويحتاج إلى متابعة':st.avg<=40?'الاتصال سريع ومستقر':st.avg<=100?'الاتصال مقبول، ويمكن مراقبته':'زمن الاستجابة مرتفع';
@@ -1337,13 +1337,13 @@
       '<details class="pulse-more" '+(detailsOpen?'open':'')+'><summary>تفاصيل وشرح النتائج <span>＋</span></summary><div class="pulse-more-content">'+
       '<div class="pulse-detail-grid"><div><small>تذبذب الاستجابة</small><b>'+fmt(st.jitter)+'</b></div><div><small>حجم الحزمة</small><b>'+sizeBytes+' بايت</b></div><div><small>فحص الإنترنت المرجعي</small><b>'+(internetResult===null?'لم يُفحص':fmt(internetResult))+'</b></div></div>'+
       '<div class="pulse-help"><b>كيف تقرأ النتيجة؟</b><p><strong>متوسط الاستجابة:</strong> الوقت الذي تستغرقه الحزمة للذهاب إلى المشترك وعودة الرد. الأقل أفضل عادةً.</p><p><strong>التذبذب:</strong> اختلاف زمن الاستجابة بين المحاولات. ارتفاعه يعني أن الاتصال غير ثابت.</p><p><strong>فقد الحزم:</strong> محاولات لم يصل عنها رد. قد يكون السبب انقطاعًا أو حجب ICMP أو ازدحامًا.</p><p><strong>تنبيه:</strong> الفحص ينطلق من الراوتر، وليس من الهاتف. وعدم الرد لا يثبت وحده أن المشترك مفصول؛ فقد يمنع جهازه أو الجدار الناري رسائل الاختبار.</p></div>'+
-      '<div class="pulse-secondary-actions"><button class="bt" data-a="ppinginternetlab" '+(internetResult!==null?'disabled':'')+'>فحص الإنترنت للمقارنة</button><button class="bt" data-a="ppingsize" data-size="64" '+(sizeBytes===64?'disabled':'')+'>حزمة قياسية 64 بايت</button><button class="bt" data-a="ppingsize" data-size="1400" '+(sizeBytes===1400?'disabled':'')+'>حزمة كبيرة 1400 بايت</button></div>'+
+      '<div class="pulse-secondary-actions"><button class="bt" data-a="ppinginternetlab" '+(internetResult!==null?'disabled':'')+'>فحص الإنترنت للمقارنة</button><button class="bt" data-a="ppingsize" data-size="64" '+(running||sizeBytes===64?'disabled':'')+'>حزمة قياسية 64 بايت</button><button class="bt" data-a="ppingsize" data-size="1400" '+(running||sizeBytes===1400?'disabled':'')+'>حزمة كبيرة 1400 بايت</button></div>'+
       '<button class="bt pulse-copy" data-a="ppingcopy" data-host="'+esc(host)+'" data-name="'+esc(name||'')+'" data-report="'+esc(report())+'">نسخ تقرير الفحص</button></div></details></div>');
     };
     const one=async(target)=>{try{const r=await api('POST','ping',{address:target,count:'1',size:String(sizeBytes)});const row=Array.isArray(r)?r.find(x=>x.time||x.status)||r[0]:r;return pingMs(row);}catch(_){return null;}};
     const quick=async()=>{if(busyPing)return;const token=++pulseSeq;busyPing=true;pulseLive=false;mode='quick';samples=[];internetResult=null;draw(true);for(let i=0;i<6&&token===pulseSeq;i++){samples.push(await one(host));if(token!==pulseSeq)break;draw(i<5);}if(token===pulseSeq){busyPing=false;draw(false);}};
     const live=async()=>{if(busyPing)return;const token=++pulseSeq;pulseLive=true;mode='live';busyPing=true;draw(true);while(pulseLive&&token===pulseSeq){samples.push(await one(host));if(token!==pulseSeq||!pulseLive)break;if(samples.length>20)samples.shift();draw(true);await sleep(700);}if(token===pulseSeq){busyPing=false;pulseLive=false;draw(false);}};
-    window.__novaPulse={stop:()=>{pulseLive=false;pulseSeq++;busyPing=false;},toggle:()=>{if(pulseLive){pulseLive=false;pulseSeq++;busyPing=false;draw(false);}else live();},live,quick,resize:n=>{if(busyPing)return;sizeBytes=n;quick();},checkInternet:async()=>{if(busyPing)return;busyPing=true;draw(true);internetResult=await one('1.1.1.1');busyPing=false;draw(false);}};
+    window.__novaPulse={stop:()=>{pulseLive=false;pulseSeq++;busyPing=false;},toggle:()=>{if(pulseLive){pulseLive=false;pulseSeq++;busyPing=false;draw(false);}else live();},live,quick,resize:n=>{if(busyPing)return;sizeBytes=n;quick();},checkInternet:async()=>{if(busyPing)return;busyPing=true;internetChecked=true;draw(true);internetResult=await one('1.1.1.1');busyPing=false;draw(false);}};
     draw(false);quick();
   }
 
