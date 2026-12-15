@@ -801,7 +801,7 @@
     const wan = wanOf(), wanDown = (+R.liveRx || 0) / 1e6, wanUp = (+R.liveTx || 0) / 1e6;
     const groups = new Map();
     R.sec.forEach(s => {
-      const tag = (String(s.comment || '').match(/(?:^|\\s)#tower=([^;#]+)/i) || [])[1];
+      const tag = (String(s.comment || '').match(/(?:^|\s)#tower=([^;#]+)/i) || [])[1];
       if (!tag) return;
       const g = groups.get(tag) || { total: 0, online: 0 };
       g.total++;
@@ -1056,7 +1056,7 @@
         <button class="bt pr" data-a="clirun">${ic('term')} تنفيذ الأمر</button></div>`;
     } else if (toolTab == 'ping') {
       const pingHost = $('#pa') ? $('#pa').value.trim() : '8.8.8.8';
-      const pingTimes = (pingOut.match(/time=([0-9.]+)\\s*ms/gi) || []).map(x => parseFloat(x.match(/[0-9.]+/)[0])).filter(Number.isFinite);
+      const pingTimes = (pingOut.match(/time=([0-9.]+)\s*ms/gi) || []).map(x => parseFloat(x.match(/[0-9.]+/)[0])).filter(Number.isFinite);
       const pingAvg = pingTimes.length ? (pingTimes.reduce((a,b) => a+b,0)/pingTimes.length).toFixed(1) : '';
       const pingState = !pingOut ? 'بانتظار الفحص' : pingTimes.length ? 'الاتصال مستقر' : 'لا توجد استجابة';
       body = `<div class="ping-hero">
