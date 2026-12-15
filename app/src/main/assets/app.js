@@ -793,54 +793,77 @@
     const ex = R.sec.filter(x => exp(x) && exp(x) < td).length;
     const sn = R.sec.filter(x => exp(x) && exp(x) >= td && exp(x) <= d3).length;
     const deb = R.sec.filter(x => (+C.debt[x.name] || 0) > 0).length;
-    const activeNames=new Set(R.act.map(a=>a.name));
-    const activeCount=R.sec.reduce((n,s)=>n+(s.disabled!=='true'&&activeNames.has(s.name)?1:0),0);
-    const wan=wanOf(),wanDown=(+R.liveRx||0)/1e6,wanUp=(+R.liveTx||0)/1e6;
-    return pt('router', 'البرودباند', R.sec.length + ' حساب PPPoE • ' + activeCount + ' متصل') +
-      `<section class="ppp-overview">
-        <div class="ppp-overview-head"><div><span class="ppp-eyebrow">NOVA BROADBAND CONTROL</span><b>مركز إدارة المشتركين</b><small>حالة PPPoE مباشرة من الراوتر</small></div><span class="ppp-live"><i></i> مباشر</span></div>
-        <div class="ppp-kpis">
-          <div><small>إجمالي الحسابات</small><b>${fmtN(R.sec.length)}</b></div>
-          <div><small>متصل الآن</small><b class="good">${fmtN(activeCount)}</b></div>
-          <div><small>غير متصل</small><b>${fmtN(Math.max(0,R.sec.filter(x=>x.disabled!=='true').length-activeCount))}</b></div>
-          <div><small>بروفايلات</small><b>${fmtN(R.pprof.length)}</b></div>
+    const activeNames = new Set(R.act.map(a => a.name));
+    const activeCount = R.sec.reduce((n, s) => n + (s.disabled !== 'true' && activeNames.has(s.name) ? 1 : 0), 0);
+    const enabledCount = R.sec.filter(x => x.disabled !== 'true').length;
+    const disabledCount = R.sec.length - enabledCount;
+    const offlineCount = Math.max(0, enabledCount - activeCount);
+    const wan = wanOf(), wanDown = (+R.liveRx || 0) / 1e6, wanUp = (+R.liveTx || 0) / 1e6;
+    const groups = new Map();
+    R.sec.forEach(s => {
+      const tag = (String(s.comment || '').match(/(?:^|\\s)#tower=([^;#]+)/i) || [])[1];
+      if (!tag) return;
+      const g = groups.get(tag) || { total: 0, online: 0 };
+      g.total++;
+      if (s.disabled !== 'true' && activeNames.has(s.name)) g.online++;
+      groups.set(tag, g);
+    });
+    return pt('router', 'البرودباند', R.sec.length + ' حساب • ' + activeCount + ' متصل') +
+      `<section class="ppp-compact">
+        <div class="ppp-compact-top">
+          <div><span class="ppp-eyebrow">NOVA • BROADBAND</span><b>إدارة المشتركين</b><small>بيانات مباشرة من الراوتر</small></div>
+          <span class="ppp-live"><i></i> مباشر</span>
         </div>
-        <div class="ppp-wan"><span>حركة الإنترنت العامة • ${esc(wan.name||'WAN غير محدد')}</span><div><b>↓ ${wanDown.toFixed(2)} Mbps</b><b>↑ ${wanUp.toFixed(2)} Mbps</b></div><small>هذه سرعة الواجهة المختارة وليست سرعة مشترك فردي</small></div>
+        <div class="ppp-primary-stats">
+          <button data-a="f" data-v="all"><small>إجمالي الحسابات</small><b>${fmtN(R.sec.length)}</b></button>
+          <button data-a="f" data-v="on"><small>متصل الآن</small><b class="good">${fmtN(activeCount)}</b></button>
+          <button data-a="f" data-v="idle"><small>غير متصل</small><b>${fmtN(offlineCount)}</b></button>
+        </div>
+        <div class="ppp-traffic-line">
+          <span>حركة ${esc(wan.name || 'WAN')}</span>
+          <b><i>↓</i> ${wanDown.toFixed(1)} <small>Mbps</small></b>
+          <b><i>↑</i> ${wanUp.toFixed(1)} <small>Mbps</small></b>
+        </div>
       </section>
-      ${(() => {
-        const groups = new Map();
-        R.sec.forEach(s => {
-          const tag = (String(s.comment||'').match(/(?:^|\s)#tower=([^;#]+)/i)||[])[1];
-          if (!tag) return;
-          const g = groups.get(tag) || {total:0,online:0};
-          g.total++;
-          if (s.disabled!=='true' && activeNames.has(s.name)) g.online++;
-          groups.set(tag,g);
-        });
-        if (!groups.size) return '<section class="tower-strip"><div class="tower-strip-head"><b>الأبراج والقطاعات</b><small>لا توجد وسوم #tower= في ملاحظات المشتركين بعد</small></div><div class="tower-strip-hint">أضف الوسم بالشكل <b dir="ltr">#tower=اسم_البرج</b> إلى ملاحظة حساب PPPoE ليظهر هنا تجميعه الحقيقي.</div></section>';
-        return '<section class="tower-strip"><div class="tower-strip-head"><b>حالة الأبراج والقطاعات</b><button data-a="ptowerclear">عرض الكل</button></div><div class="tower-strip-list">'+Array.from(groups.entries()).map(([name,g])=>{const down=g.total-g.online,ratio=g.total?down/g.total:0,alarm=ratio>0.4;return '<button class="tower-chip '+(alarm?'alarm':'')+' '+(towerFilter===name?'selected':'')+'" data-a="ptower" data-tower="'+esc(name)+'"><b>'+esc(name)+'</b><span>'+g.online+'/'+g.total+' متصل</span><small>'+(alarm?'انقطاع مرتفع':down?'يوجد غير متصل':'مستقر')+'</small></button>';}).join('')+'</div></section>';
-      })()}
-      <div class="sts">
+      <div class="ppp-search-row">
+        ${sch('ابحث عن اسم المشترك أو الهاتف…')}
+        ${isOwner() ? `<button class="ppp-add-inline" data-a="padd">${ic('plus')} إضافة</button>` : ''}
+      </div>
+      <div class="ppp-quick-filters">
         ${stt('all', R.sec.length, 'الكل')}
         ${stt('on', activeCount, 'متصل', 'g')}
-        ${stt('idle', Math.max(0,R.sec.filter(x=>x.disabled!=='true').length-activeCount), 'غير متصل')}
-        ${stt('soon', sn, 'قريباً', 'o')}
-        ${stt('exp', ex, 'منتهي', 'r')}
+        ${stt('idle', offlineCount, 'غير متصل')}
         ${canFinance() ? stt('debt', deb, 'مديون', 'o') : ''}
-        ${stt('off', R.sec.filter(x => x.disabled == 'true').length, 'معطّل')}
-      </div>` +
-      sch('بحث بالاسم، الهاتف، أو الملاحظة…') +
-      `<div class="tools2">
-        <button class="ch" data-a="sortc">${ic('sort')} ترتيب: ${SOL[so]}</button>
-        ${canFinance() ? `<button class="ch g" data-a="payParse">${ic('zap')} شام كاش</button>` : ''}
-        ${ex ? `<button class="ch r" data-a="dexp">${ic('ban')} تعطيل المنتهين (${ex})</button>` : ''}
-        ${isOwner() ? `<button class="ch" data-a="expPppCsv">${ic('dl')} Excel</button>` : ''}
-        <span class="ch">اضغط مطولاً للتحديد</span>
-      </div>` +
+      </div>
+      <details class="ppp-more-filters">
+        <summary>فلاتر إضافية <span>قريباً ${sn} • منتهي ${ex} • معطّل ${disabledCount}</span></summary>
+        <div class="ppp-extra-filters">
+          ${stt('soon', sn, 'ينتهي قريباً', 'o')}
+          ${stt('exp', ex, 'منتهي', 'r')}
+          ${stt('off', disabledCount, 'معطّل')}
+        </div>
+      </details>
+      <details class="ppp-advanced">
+        <summary>أدوات الإدارة <span>ترتيب • دفعات • تصدير</span></summary>
+        <div class="ppp-tools">
+          <button class="ch" data-a="sortc">${ic('sort')} ترتيب: ${SOL[so]}</button>
+          ${canFinance() ? `<button class="ch g" data-a="payParse">${ic('zap')} شام كاش</button>` : ''}
+          ${ex ? `<button class="ch r" data-a="dexp">${ic('ban')} تعطيل المنتهين (${ex})</button>` : ''}
+          ${isOwner() ? `<button class="ch" data-a="expPppCsv">${ic('dl')} تصدير Excel</button>` : ''}
+          <span class="ppp-select-hint">للتحديد المتعدد: اضغط مطولاً على بطاقة المشترك.</span>
+        </div>
+      </details>
+      <details class="tower-strip ppp-towers">
+        <summary class="tower-summary"><b>الأبراج والقطاعات</b><span>${groups.size ? groups.size + ' برج مسجل' : 'لا توجد وسوم أبراج بعد'}</span></summary>
+        ${groups.size
+          ? `<div class="tower-strip-list">${Array.from(groups.entries()).map(([name, g]) => { const down = g.total - g.online, alarm = g.total > 0 && down / g.total > .4; return `<button class="tower-chip ${alarm ? 'alarm' : ''} ${towerFilter === name ? 'selected' : ''}" data-a="ptower" data-tower="${esc(name)}"><b>${esc(name)}</b><span>${g.online}/${g.total} متصل</span><small>${alarm ? 'انقطاع مرتفع' : down ? 'يوجد غير متصل' : 'مستقر'}</small></button>`; }).join('')}</div>
+            <button class="ch" data-a="ptowerclear">عرض كل المشتركين</button>`
+          : '<p class="tower-strip-hint">لإظهار تجميع الأبراج، أضف الوسم #tower=اسم_البرج إلى ملاحظة حساب PPPoE.</p>'}
+      </details>` +
       `<div id="lst">${R.sec.length || !(R.n.sec > 0) ? pRows() : '<div class="sk"></div><div class="sk"></div><div class="sk"></div>'}</div>` +
       (SEL.size
         ? `<div class="bulk"><b>${SEL.size}</b><button data-a="bren">${ic('check')} تجديد</button><button data-a="btg" data-d="true">${ic('pause')}</button><button data-a="btg" data-d="false">${ic('play')}</button>${isOwner() ? `<button class="r" data-a="bdel">${ic('trash')}</button>` : ''}<button data-a="bclr">${ic('x')}</button></div>`
-        : (isOwner() ? `<button class="fab" data-a="padd">${ic('plus')} مشترك</button>` : ''));
+        : (isOwner() ? `<button class="fab ppp-fab" data-a="padd">${ic('plus')} مشترك جديد</button>` : ''));
   }
 
   /* HOTSPOT (Claude 2x3 .hc2 Grid Cards + <0.5s Script Batch Injection + Offline QR!) */
