@@ -202,6 +202,7 @@
           HR.push(R.liveRx / 1e6); HR.shift();
           HT.push(R.liveTx / 1e6); HT.shift();
         }
+        if (pg === 'ppp') paintPppLive();
         const nowT = Date.now(); if (pg === 'home' && !shOn() && !touchActive && nowT - lastScrollTs > 700 && nowT - lastTrafficPaint > 900) { lastTrafficPaint = nowT; paintTrafficOnly(); }
       } else if (streamId === 'ppp_active') {
         const id = d['.id'];
@@ -211,6 +212,7 @@
           const idx = R.act.findIndex(x => x['.id'] === id);
           if (idx >= 0) Object.assign(R.act[idx], d); else R.act.unshift(d);
         }
+        if (pg === 'ppp') paintPppLive();
         if (pg === 'home') {
           T('c_act', R.act.length + R.hs.length);
           T('c_ppp', R.act.length + ' من ' + (R.n.sec ?? '—'));
@@ -328,9 +330,7 @@
     busy = 0;
     if (shOn() || touchActive || Date.now() - lastScrollTs < 900) return;
     if (pg === 'home') paintHome();
-    else if (pg === 'ppp' && !SEL.size && document.activeElement?.id !== 'q') {
-      const lst = $('#lst'); if (lst) lst.innerHTML = pRows();
-    }
+    else if (pg === 'ppp') paintPppLive();
     else if (pg === 'wan' && wanTab === 'lines') {
       const wl = $('#wanlst'); if (wl) wl.innerHTML = wanLinesHTML();
     }
@@ -776,7 +776,7 @@
     R.ifs.forEach(i=>{if(i.name&&i.name[0]=='<')RT[i.name.replace(/^<[a-z0-9]+-/,'').replace(/>$/,'')]=i;});
     const SORT={exp:(a,b)=>(a.e||'9').localeCompare(b.e||'9'),name:(a,b)=>a.x.name.localeCompare(b.x.name),on:(a,b)=>(!!b.a-!!a.a)||a.x.name.localeCompare(b.x.name),rate:(a,b)=>((b.r?(b.r.tx||0)+(b.r.rx||0):-1)-(a.r?(a.r.tx||0)+(a.r.rx||0):-1))};
     const L=R.sec.map(x=>({x,e:exp(x),a:on.get(x.name),d:+C.debt[x.name]||0,r:RT[x.name],tower:(String(x.comment||'').match(/(?:^|\s)#tower=([^;#]+)/i)||[])[1]||''})).filter(o=>(!towerFilter||o.tower===towerFilter)&&(F=='all'||(F=='on'&&!!o.a&&o.x.disabled!=='true')||(F=='idle'&&!o.a&&o.x.disabled!=='true')||(F=='exp'&&o.e&&o.e<td)||(F=='soon'&&o.e&&o.e>=td&&o.e<=d3)||(F=='debt'&&o.d>0)||(F=='off'&&o.x.disabled=='true'))&&(!term||(o.x.name+' '+(o.x.comment||'')+' '+(C.ph[o.x.name]||'')+' '+(o.x.profile||'')).toLowerCase().includes(term))).sort(SORT[so]||SORT.exp);
-    return L.slice(0,lim).map(({x,e,a,d,r})=>{
+    const html = L.map(({x,e,a,d,r})=>{
       const c=x.disabled=='true'?'o':a?'g':'r',ex=e&&e<td,rx=a&&r?(+r.rx||0):0,tx=a&&r?(+r.tx||0):0,paid=isPaid(x);
       return `<div class="pc subscriber-card nova-sub-card ${c} ${SEL.has(x['.id'])?'sel':''}" data-a="prow" data-id="${esc(x['.id'])}">
         <div class="sub-left"><button class="sub-menu-btn" data-a="pcommand" data-id="${esc(x['.id'])}">⋮</button><button class="ping-mini" data-a="pping" data-ip="${esc(a&&a.address||'')}" data-name="${esc(x.name)}" ${!a||!a.address?'disabled':''}>فحص</button></div>
@@ -786,7 +786,9 @@
           ${a&&r?`<div class="sub-speeds"><span>↓ ${(tx/1e6).toFixed(2)} Mbps</span><span>↑ ${(rx/1e6).toFixed(2)} Mbps</span><small>تنزيل / رفع • واجهة PPPoE</small></div>`:''}
         </div><div class="sub-gauge-wrap">${speedGauge(rx,tx,x.profile,!!a&&x.disabled!=='true')}${a&&x.disabled!=='true'?'<span class="live-badge"><i></i>حي</span>':'<span class="live-badge offline">غير متصل</span>'}${paid?'<span class="paid-corner">$</span>':''}</div>
       </div>`;
-    }).join('')+(L.length>lim?`<button class="bt" data-a="more">عرض المزيد (${L.length-lim})</button>`:'')||'<div class="em">لا نتائج</div>';
+    }).join('');
+    T('ppp-list-count', fmtN(L.length));
+    return html || '<div class="em">لا نتائج</div>';
   }
   function pppPage() {
     const td = today(), d3 = addd(td, 3);
@@ -801,69 +803,62 @@
     const wan = wanOf(), wanDown = (+R.liveRx || 0) / 1e6, wanUp = (+R.liveTx || 0) / 1e6;
     const groups = new Map();
     R.sec.forEach(s => {
-      const tag = (String(s.comment || '').match(/(?:^|\s)#tower=([^;#]+)/i) || [])[1];
+      const tag = (String(s.comment || '').match(/(?:^|\\s)#tower=([^;#]+)/i) || [])[1];
       if (!tag) return;
       const g = groups.get(tag) || { total: 0, online: 0 };
       g.total++;
       if (s.disabled !== 'true' && activeNames.has(s.name)) g.online++;
       groups.set(tag, g);
     });
-    return pt('router', 'البرودباند', R.sec.length + ' حساب • ' + activeCount + ' متصل') +
-      `<section class="ppp-compact">
-        <div class="ppp-compact-top">
-          <div><span class="ppp-eyebrow">NOVA • BROADBAND</span><b>إدارة المشتركين</b><small>بيانات مباشرة من الراوتر</small></div>
-          <span class="ppp-live"><i></i> مباشر</span>
+    return `
+      <section class="ppp-live-head">
+        <div class="ppp-live-title"><div><span>NOVA BROADBAND</span><b>إدارة المشتركين</b></div><i><em></em> متصل بالراوتر</i></div>
+        <div class="ppp-live-counts">
+          <span>الإجمالي <b id="ppp-count-total">${fmtN(R.sec.length)}</b></span>
+          <span>متصل <b class="good" id="ppp-count-on">${fmtN(activeCount)}</b></span>
+          <span>غير متصل <b id="ppp-count-idle">${fmtN(offlineCount)}</b></span>
         </div>
-        <div class="ppp-primary-stats">
-          <button data-a="f" data-v="all"><small>إجمالي الحسابات</small><b>${fmtN(R.sec.length)}</b></button>
-          <button data-a="f" data-v="on"><small>متصل الآن</small><b class="good">${fmtN(activeCount)}</b></button>
-          <button data-a="f" data-v="idle"><small>غير متصل</small><b>${fmtN(offlineCount)}</b></button>
-        </div>
-        <div class="ppp-traffic-line">
-          <span>حركة ${esc(wan.name || 'WAN')}</span>
-          <b><i>↓</i> ${wanDown.toFixed(1)} <small>Mbps</small></b>
-          <b><i>↑</i> ${wanUp.toFixed(1)} <small>Mbps</small></b>
-        </div>
+        <div class="ppp-live-traffic"><span>${esc(wan.name || 'WAN')}</span><b>↓ <i id="ppp-wan-down">${wanDown.toFixed(1)}</i> Mbps</b><b>↑ <i id="ppp-wan-up">${wanUp.toFixed(1)}</i> Mbps</b></div>
       </section>
       <div class="ppp-search-row">
-        ${sch('ابحث عن اسم المشترك أو الهاتف…')}
+        ${sch('ابحث باسم المشترك أو الهاتف أو الملاحظة…')}
         ${isOwner() ? `<button class="ppp-add-inline" data-a="padd">${ic('plus')} إضافة</button>` : ''}
       </div>
-      <div class="ppp-quick-filters">
+      <div class="ppp-filter-row">
         ${stt('all', R.sec.length, 'الكل')}
         ${stt('on', activeCount, 'متصل', 'g')}
         ${stt('idle', offlineCount, 'غير متصل')}
         ${canFinance() ? stt('debt', deb, 'مديون', 'o') : ''}
+        ${stt('soon', sn, 'قريباً', 'o')}
+        ${stt('exp', ex, 'منتهي', 'r')}
+        ${stt('off', disabledCount, 'معطّل')}
       </div>
-      <details class="ppp-more-filters">
-        <summary>فلاتر إضافية <span>قريباً ${sn} • منتهي ${ex} • معطّل ${disabledCount}</span></summary>
-        <div class="ppp-extra-filters">
-          ${stt('soon', sn, 'ينتهي قريباً', 'o')}
-          ${stt('exp', ex, 'منتهي', 'r')}
-          ${stt('off', disabledCount, 'معطّل')}
-        </div>
-      </details>
-      <details class="ppp-advanced">
-        <summary>أدوات الإدارة <span>ترتيب • دفعات • تصدير</span></summary>
-        <div class="ppp-tools">
-          <button class="ch" data-a="sortc">${ic('sort')} ترتيب: ${SOL[so]}</button>
-          ${canFinance() ? `<button class="ch g" data-a="payParse">${ic('zap')} شام كاش</button>` : ''}
-          ${ex ? `<button class="ch r" data-a="dexp">${ic('ban')} تعطيل المنتهين (${ex})</button>` : ''}
-          ${isOwner() ? `<button class="ch" data-a="expPppCsv">${ic('dl')} تصدير Excel</button>` : ''}
-          <span class="ppp-select-hint">للتحديد المتعدد: اضغط مطولاً على بطاقة المشترك.</span>
-        </div>
-      </details>
-      <details class="tower-strip ppp-towers">
-        <summary class="tower-summary"><b>الأبراج والقطاعات</b><span>${groups.size ? groups.size + ' برج مسجل' : 'لا توجد وسوم أبراج بعد'}</span></summary>
-        ${groups.size
-          ? `<div class="tower-strip-list">${Array.from(groups.entries()).map(([name, g]) => { const down = g.total - g.online, alarm = g.total > 0 && down / g.total > .4; return `<button class="tower-chip ${alarm ? 'alarm' : ''} ${towerFilter === name ? 'selected' : ''}" data-a="ptower" data-tower="${esc(name)}"><b>${esc(name)}</b><span>${g.online}/${g.total} متصل</span><small>${alarm ? 'انقطاع مرتفع' : down ? 'يوجد غير متصل' : 'مستقر'}</small></button>`; }).join('')}</div>
-            <button class="ch" data-a="ptowerclear">عرض كل المشتركين</button>`
-          : '<p class="tower-strip-hint">لإظهار تجميع الأبراج، أضف الوسم #tower=اسم_البرج إلى ملاحظة حساب PPPoE.</p>'}
-      </details>` +
-      `<div id="lst">${R.sec.length || !(R.n.sec > 0) ? pRows() : '<div class="sk"></div><div class="sk"></div><div class="sk"></div>'}</div>` +
-      (SEL.size
-        ? `<div class="bulk"><b>${SEL.size}</b><button data-a="bren">${ic('check')} تجديد</button><button data-a="btg" data-d="true">${ic('pause')}</button><button data-a="btg" data-d="false">${ic('play')}</button>${isOwner() ? `<button class="r" data-a="bdel">${ic('trash')}</button>` : ''}<button data-a="bclr">${ic('x')}</button></div>`
-        : (isOwner() ? `<button class="fab ppp-fab" data-a="padd">${ic('plus')} مشترك جديد</button>` : ''));
+      <div class="ppp-sort-row"><span>قائمة المشتركين <b id="ppp-list-count">${fmtN(R.sec.length)}</b></span><button class="ch" data-a="sortc">${ic('sort')} ترتيب: ${SOL[so]}</button></div>
+      ${(groups.size || canFinance() || ex || isOwner()) ? `<details class="ppp-advanced"><summary>أدوات إضافية <span>الأبراج • الديون • التصدير</span></summary><div class="ppp-tools">
+        ${canFinance() ? `<button class="ch g" data-a="payParse">${ic('zap')} شام كاش</button>` : ''}
+        ${ex ? `<button class="ch r" data-a="dexp">${ic('ban')} تعطيل المنتهين (${ex})</button>` : ''}
+        ${isOwner() ? `<button class="ch" data-a="expPppCsv">${ic('dl')} تصدير Excel</button>` : ''}
+        ${groups.size ? `<div class="tower-strip-list">${Array.from(groups.entries()).map(([name, g]) => { const down = g.total - g.online, alarm = g.total > 0 && down / g.total > .4; return `<button class="tower-chip ${alarm ? 'alarm' : ''} ${towerFilter === name ? 'selected' : ''}" data-a="ptower" data-tower="${esc(name)}"><b>${esc(name)}</b><span>${g.online}/${g.total} متصل</span><small>${alarm ? 'انقطاع مرتفع' : down ? 'يوجد غير متصل' : 'مستقر'}</small></button>`; }).join('')}<button class="ch" data-a="ptowerclear">كل الأبراج</button></div>` : ''}
+      </div></details>` : ''}
+      <div id="lst">${R.sec.length || !(R.n.sec > 0) ? pRows() : '<div class="sk"></div><div class="sk"></div><div class="sk"></div>'}</div>` +
+      (SEL.size ? `<div class="bulk"><b>${SEL.size}</b><button data-a="bren">${ic('check')} تجديد</button><button data-a="btg" data-d="true">${ic('pause')}</button><button data-a="btg" data-d="false">${ic('play')}</button>${isOwner() ? `<button class="r" data-a="bdel">${ic('trash')}</button>` : ''}<button data-a="bclr">${ic('x')}</button></div>` : '');
+  }
+
+  function paintPppLive() {
+    if (pg !== 'ppp') return;
+    const activeNames = new Set(R.act.map(a => a.name));
+    const enabled = R.sec.filter(x => x.disabled !== 'true').length;
+    const active = R.sec.reduce((n, s) => n + (s.disabled !== 'true' && activeNames.has(s.name) ? 1 : 0), 0);
+    T('ppp-count-total', fmtN(R.sec.length));
+    T('ppp-count-on', fmtN(active));
+    T('ppp-count-idle', fmtN(Math.max(0, enabled - active)));
+    const wan = wanOf();
+    T('ppp-wan-down', ((+R.liveRx || 0) / 1e6).toFixed(1));
+    T('ppp-wan-up', ((+R.liveTx || 0) / 1e6).toFixed(1));
+    if (!SEL.size && document.activeElement?.id !== 'q' && !shOn() && !touchActive) {
+      const lst = $('#lst');
+      if (lst) lst.innerHTML = pRows();
+    }
   }
 
   /* HOTSPOT (Claude 2x3 .hc2 Grid Cards + <0.5s Script Batch Injection + Offline QR!) */
@@ -1228,7 +1223,7 @@
     const qi = $('#q');
     if (qi) {
       qi.oninput = () => {
-        q = qi.value; lim = 60;
+        q = qi.value;
         const lst = $('#lst'); if (!lst) return;
         if (pg === 'ppp') lst.innerHTML = pRows();
         else if (pg === 'hot') lst.innerHTML = hRows();
@@ -1520,8 +1515,8 @@
     if (a == 'close') { close(); return; }
     if (a == 'go') { close(); go(btn.dataset.p); return; }
     if (a == 'reload') { toast('تحديث…'); await poll(true); if (LD[pg]) await LD[pg](); else render(); return; }
-    if (a == 'f') { F = btn.dataset.v; lim = 60; render(); return; }
-    if (a == 'ptower') { towerFilter=btn.dataset.tower||''; F='all'; lim=60; render(); return; }
+    if (a == 'f') { F = btn.dataset.v; render(); return; }
+    if (a == 'ptower') { towerFilter=btn.dataset.tower||''; F='all'; render(); return; }
     if (a == 'ptowerclear') { towerFilter=''; render(); return; }
     if (a == 'more') { lim += 60; render(); return; }
     if (a == 'cp') { copyVal(btn.dataset.v); return; }
