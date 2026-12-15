@@ -384,11 +384,13 @@
   window.NovaRouterRequest = async function (method, path, body) {
     if (useDemo || !NA || !R.on) throw new Error('اتصل بالراوتر الحقيقي أولاً لتشغيل مركز نوفا الحصري');
     method = String(method || 'GET').toUpperCase();
-    let raw = String(path || '').replace(/^\\/+/, '').replace(/^rest\\//i, '');
+    let raw = String(path || '');
+    while (raw.startsWith('/')) raw = raw.slice(1);
+    if (raw.toLowerCase().startsWith('rest/')) raw = raw.slice(5);
     const qAt = raw.indexOf('?');
     const resourceRaw = qAt >= 0 ? raw.slice(0, qAt) : raw;
     const queryRaw = qAt >= 0 ? raw.slice(qAt + 1) : '';
-    const decode = value => decodeURIComponent(String(value || '').replace(/\\+/g, ' '));
+    const decode = value => decodeURIComponent(String(value || '').split('+').join(' '));
     const resource = resourceRaw.split('/').filter(Boolean).map(decode).join('/');
     const extra = queryRaw ? queryRaw.split('&').filter(Boolean).map(pair => {
       const at = pair.indexOf('=');
@@ -398,11 +400,11 @@
     }) : [];
     if (!resource) throw new Error('مسار RouterOS غير صالح');
     if (method === 'GET') return api('GET', resource, null, extra);
-    if (method === 'POST' && /\\/add$/i.test(resource)) {
-      return api('PUT', resource.replace(/\\/add$/i, ''), body || {});
+    if (method === 'POST' && resource.endsWith('/add')) {
+      return api('PUT', resource.slice(0, -4), body || {});
     }
-    if (method === 'POST' && /\\/remove$/i.test(resource)) {
-      const base = resource.replace(/\\/remove$/i, '');
+    if (method === 'POST' && resource.endsWith('/remove')) {
+      const base = resource.slice(0, -7);
       const id = body && (body['.id'] || body.id);
       if (!id) throw new Error('تعذر حذف العنصر: معرّف .id مفقود');
       return api('DELETE', base + '/' + String(id));
