@@ -1884,13 +1884,16 @@
     if (a == 'wan') { sheet(`<h2>اختر خط السحب (WAN)</h2>` + R.ifs.filter(i => i.type != 'pppoe-in').map(i => `<button class="bt ${i.name == wanOf().name ? 'pr' : ''}" data-a="setwan" data-v="${esc(i.name)}">${esc(i.name)} (${i.running == 'true' ? 'متصل' : 'مفصول'})</button>`).join('')); return; }
     if (a == 'setwan') { C.wan = btn.dataset.v; sv(); close(); H2.fill(0); HR.fill(0); HT.fill(0); if (pushActive && !useDemo) startPushStreams(); else await poll(); paintHome(); toast('المنفذ: ' + C.wan); return; }
     if (a == 'spd') {
+      stopHomePingLoop();
+      while (homePingInFlight) await sleep(40);
       toast('قياس السرعة والبينغ على ' + wanOf().name + '…');
       try {
         const pr = await api('POST', 'ping', { address: '8.8.8.8', count: '3' });
-        const ts = (Array.isArray(pr) ? pr : []).map(x => parseInt(x.time)).filter(Boolean);
+        const ts = (Array.isArray(pr) ? pr : []).map(x => parseRouterOsRttMs(x.time)).filter(Number.isFinite);
         const ms = ts.length ? Math.round(ts.reduce((x, y) => x + y) / ts.length) + ' ms' : '—';
         sheet(`<h2>نتيجة القياس الحي</h2><p>${esc(wanOf().name)}</p><div class="g2"><div class="box"><h3>تنزيل</h3><b class="big">${((R.liveRx || 0) / 1e6).toFixed(1)}</b> Mbps</div><div class="box"><h3>رفع</h3><b class="big">${((R.liveTx || 0) / 1e6).toFixed(1)}</b> Mbps</div></div><div class="box"><h3>Ping 8.8.8.8</h3><b class="big">${ms}</b></div><button class="bt pr" data-a="close">إغلاق</button>`);
       } catch (ex) { toast(errAr(ex.message)); }
+      finally { if (pg === 'home') startHomePingLoop(); }
       return;
     }
     if (a == 'sysinfo') {
