@@ -1118,3 +1118,31 @@ body[data-theme="daylight"] .nova-diag-head{background:linear-gradient(145deg,#f
 body[data-theme="daylight"] .nova-diag-item{background:linear-gradient(145deg,#fff,#f2f6fc)}
 body[data-theme="daylight"] .nova-diag-item p{color:#33465e}
 body[data-theme="daylight"] .nova-diag-item small{color:#536a85}
+
+/* فاحص الشبكة الذكي — هوية نوفا السوداء والذهبية */
+.nova-deep{color:var(--text);padding:4px 0 28px}
+.nova-deep-head{background:linear-gradient(145deg,#11130f,#080909);border:1px solid #b9944b55;border-radius:22px;padding:17px;text-align:center;margin-bottom:14px}
+.nova-deep-head>b{font-size:18px;color:#d9b66d}
+.nova-health{display:flex;flex-direction:column;align-items:center;margin:10px auto}
+.nova-health strong{width:112px;height:112px;border-radius:50%;border:5px solid #b9944b;display:grid;place-items:center;font-size:30px;color:#e5c477;box-shadow:0 0 25px #c59a3d22}
+.nova-health small{margin-top:7px;color:var(--muted)}
+.nova-counts{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}
+.nova-counts span{padding:7px 10px;border:1px solid #b9944b44;border-radius:20px;font-size:12px}
+.nova-progress{background:#12130f;border:1px solid #b9944b44;border-radius:16px;padding:12px;margin-bottom:14px}
+.nova-progress-line{height:7px;background:#ffffff14;border-radius:8px;overflow:hidden;margin-bottom:10px}
+.nova-progress-line i{display:block;width:0;height:100%;background:linear-gradient(90deg,#98702f,#f0d18a);transition:width .25s}
+.nova-progress>b{display:block;font-size:14px;margin-bottom:9px;color:#e5c477}
+.nova-progress .bt{width:100%;min-height:44px}
+.nova-finding{border:1px solid #b9944b38;border-right:4px solid #c29b4d;background:#10120f;border-radius:15px;padding:12px;margin:9px 0}
+.nova-finding.critical{border-right-color:#f05c62}.nova-finding.warning{border-right-color:#e4aa45}.nova-finding.improve{border-right-color:#6eaf9a}
+.nova-finding summary{display:grid;grid-template-columns:1fr auto;gap:5px 8px;align-items:center;cursor:pointer;list-style:none}
+.nova-finding summary::-webkit-details-marker{display:none}
+.nova-finding summary b{font-size:14px;line-height:1.55}
+.nova-finding summary span{font-size:11px;color:var(--muted)}
+.nova-finding summary small{grid-column:1/-1;color:#d9b66d;font-size:11px}
+.nova-finding p,.nova-next,.nova-affected{font-size:13px;line-height:1.8;color:var(--muted);margin:9px 0 0}
+.nova-next{color:var(--text);border-top:1px solid #ffffff12;padding-top:8px}
+.nova-unavailable,.nova-none{border:1px solid #d5a44a55;border-radius:14px;padding:12px;margin:12px 0;font-size:13px;line-height:1.7}
+.nova-unavailable p{margin:5px 0;color:var(--muted)}
+.nova-report{margin:14px 0 8px;min-height:54px;width:100%;background:linear-gradient(110deg,#8a672d,#d9b66d);color:#17130a;font-weight:900}
+body[data-theme="daylight"] .nova-deep-head,body[data-theme="daylight"] .nova-progress,body[data-theme="daylight"] .nova-finding{background:#fff}

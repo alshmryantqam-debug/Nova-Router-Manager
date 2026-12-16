@@ -659,116 +659,116 @@
       <button class="bt pr" style="margin-top:10px" data-a="go" data-p="wan">إدارة Multi-WAN و PCC</button>`);
   }
 
-  /* NOVA Network Intelligence — evidence-based, read-only diagnosis */
+  /* NOVA Deep Network Diagnostic — sequential native RouterOS API */
+  let novaScanStop = false;
   async function runQuickScan() {
-    const el = $('#scan');
-    if (!el || el.classList.contains('scan')) return;
-    if (useDemo || !R.on) {
-      sheet('<h2>تشخيص الشبكة</h2><div class="al warn">اتصل براوتر حقيقي أولاً. لن نعرض نتائج تجريبية على أنها مشاكل فعلية.</div><button class="bt pr" data-a="close">إغلاق</button>');
-      return;
-    }
-    buzz(); el.classList.add('scan'); T('sttl', 'يجمع أدلة الشبكة…');
-    const findings = [], checks = [];
-    const add = (level, title, evidence, action, group) => findings.push({level,title,evidence,action,group});
-    const rows = x => Array.isArray(x) ? x : (x && typeof x === 'object' ? [x] : []);
-    const read = async (path, method='GET', body=null) => {
-      try { return {ok:true,data:await api(method,path,body)}; }
-      catch(e) { return {ok:false,error:errAr(e.message)}; }
-    };
-    const successPing = result => rows(result).some(x => {
-      const status=String(x.status||'').toLowerCase(), time=String(x.time||'');
-      return !!time && !/timeout|unreachable|failed|error/.test(status);
-    });
-    try {
-      const paths=['system/resource','system/health','interface','ip/route','ip/dns','ip/firewall/nat','ip/firewall/filter','ppp/active','ip/hotspot/active','log','queue/simple','ip/dhcp-client'];
-      const got=await Promise.all(paths.map(p=>read(p)));
-      const data={}; paths.forEach((p,i)=>{data[p]=got[i];checks.push({name:p,ok:got[i].ok});});
-      const resource=data['system/resource'].ok?(data['system/resource'].data||{}):R.res;
-      const healthRows=data['system/health'].ok?rows(data['system/health'].data):R.hl;
-      const healthKey=k=>{const x=healthRows.find(v=>String(v.name||'').toLowerCase().includes(k));return x?x.value:null;};
-      const interfaces=rows(data.interface.data), routes=rows(data['ip/route'].data);
-      const activePpp=rows(data['ppp/active'].data), activeHot=rows(data['ip/hotspot/active'].data);
-      const logs=rows(data.log.data).slice(-180);
-      const queues=rows(data['queue/simple'].data);
-      const dhcp=rows(data['ip/dhcp-client'].data);
-      const cpu=Number(resource['cpu-load']), totalMem=Number(resource['total-memory']),freeMem=Number(resource['free-memory']);
-      const mem=totalMem>0?Math.round((totalMem-freeMem)/totalMem*100):null;
-      const totalDisk=Number(resource['total-hdd-space']),freeDisk=Number(resource['free-hdd-space']);
-      const disk=totalDisk>0?Math.round((totalDisk-freeDisk)/totalDisk*100):null;
-      const temp=Number(healthKey('cpu-temp')||healthKey('temp'));
-      if(Number.isFinite(cpu)){if(cpu>=95)add('critical','ضغط شديد على المعالج','استخدام المعالج '+cpu+'%','افتح مراقبة الموارد وحدد العملية المستهلكة قبل أي تغيير.','الجهاز');else if(cpu>=80)add('warn','استخدام المعالج مرتفع','استخدام المعالج '+cpu+'%','راقب الحمل وقت الذروة وافحص العمليات والـ queues.','الجهاز');else checks.push({name:'المعالج',ok:true});}
-      if(mem!==null){if(mem>=95)add('critical','الذاكرة شبه ممتلئة','استخدام الذاكرة '+mem+'%','راجع الخدمات والاتصالات والعمليات قبل إعادة التشغيل.','الجهاز');else if(mem>=88)add('warn','استهلاك الذاكرة مرتفع','استخدام الذاكرة '+mem+'%','راقب نمو الذاكرة وقارن القراءات مع الوقت.','الجهاز');else checks.push({name:'الذاكرة',ok:true});}
-      if(disk!==null){if(disk>=95)add('critical','مساحة التخزين شبه ممتلئة','المستخدم '+disk+'%','راجع الملفات والسجلات والنسخ الاحتياطية قبل الحذف.','الجهاز');else if(disk>=88)add('warn','مساحة التخزين منخفضة','المستخدم '+disk+'%','راجع الملفات القديمة يدوياً.','الجهاز');else checks.push({name:'التخزين',ok:true});}
-      if(Number.isFinite(temp)&&temp>0){if(temp>=80)add('critical','حرارة الراوتر مرتفعة',temp+'°C','تحقق من التهوية والمراوح والحمل.','الجهاز');else if(temp>=68)add('warn','حرارة الراوتر أعلى من المعتاد',temp+'°C','راقب الحرارة أثناء ساعات الذروة.','الجهاز');else checks.push({name:'الحرارة',ok:true});}
-      const wanName=(C.wan||wanOf().name||'');
-      const wan=interfaces.find(i=>i.name===wanName);
-      if(wanName&&wan){
-        const running=String(wan.running)==='true';
-        if(!running&&String(wan.disabled)!=='true')add('critical','واجهة الإنترنت المختارة متوقفة',wanName+' • running=false','افحص الكابل والطرف المقابل والتفاوض والـ SFP إن وجد.','الإنترنت');
-        else if(running)checks.push({name:'واجهة '+wanName,ok:true});
-      } else if(wanName&&!wan)add('info','تعذّر مطابقة واجهة WAN','الواجهة المحددة '+wanName+' غير ظاهرة في قائمة الواجهات الحالية.','راجع اختيار واجهة WAN في إعدادات Nova.','الإنترنت');
-      const down=interfaces.filter(i=>String(i.type)==='ether'&&String(i.running)==='false'&&String(i.disabled)!=='true');
-      if(down.length)add('warn','منافذ Ethernet مفعّلة لكنها بلا Link',down.map(i=>i.name).join('، '),'تأكد هل هذه المنافذ مستخدمة فعلاً؛ المنفذ غير المستخدم ليس عطلاً بحد ذاته.','الواجهات');
-      const defaults=routes.filter(r=>(r['dst-address']==='0.0.0.0/0'||r.dst==='0.0.0.0/0')&&String(r.active)==='true');
-      if(data['ip/route'].ok&&!defaults.length)add('critical','لا يوجد مسار افتراضي نشط','لم يعثر الفحص على route نشط إلى 0.0.0.0/0.','افحص بوابات WAN وجداول التوجيه وPCC؛ لا تضف مساراً قبل فهم تصميم Multi-WAN.','التوجيه');
-      else if(defaults.length)checks.push({name:'المسار الافتراضي',ok:true});
-      const gateway=defaults.map(r=>String(r.gateway||'').split('%')[0]).find(v=>/^\d{1,3}(\.\d{1,3}){3}$/.test(v));
-      const [ipPing,dnsPing,gwPing]=await Promise.all([
-        read('ping','POST',{address:'1.1.1.1',count:'4',interval:'300ms'}),
-        read('ping','POST',{address:'example.com',count:'2',interval:'300ms'}),
-        gateway?read('ping','POST',{address:gateway,count:'3',interval:'300ms'}):Promise.resolve({ok:false,error:'لا توجد بوابة افتراضية قابلة للفحص'})
-      ]);
-      const ipOk=ipPing.ok&&successPing(ipPing.data),dnsOk=dnsPing.ok&&successPing(dnsPing.data),gwOk=gwPing.ok&&successPing(gwPing.data);
-      if(gateway){if(gwOk)checks.push({name:'بوابة WAN',ok:true});else add('critical','بوابة الإنترنت لا تستجيب من الراوتر',gateway+' • لم تصل ردود ICMP','تحقق من بوابة المزود والواجهة والمسار. قد يحجب المزود ICMP؛ أكّد النتيجة باختبار TCP قبل الحكم النهائي.','الإنترنت');}
-      if(ipOk)checks.push({name:'الوصول إلى الإنترنت عبر IP',ok:true});
-      else add(gateway&&!gwOk?'critical':'warn','فشل اختبار الإنترنت عبر IP','لم يحصل الراوتر على رد كافٍ من 1.1.1.1','قارن نتيجة البوابة والمسار ثم افحص NAT والسياسات ومزود الخدمة. فشل ICMP وحده لا يثبت انقطاع الإنترنت.','الإنترنت');
-      if(dnsOk)checks.push({name:'حل أسماء DNS',ok:true});
-      else if(ipOk)add('warn','احتمال وجود مشكلة DNS','الاتصال بعنوان IP نجح بينما فشل حل example.com.','راجع خوادم DNS وإمكانية وصول الراوتر إليها وإعداد allow-remote-requests حسب تصميمك.','DNS');
-      else add('info','تعذّر تأكيد DNS','اختبار الاسم لم ينجح بالتزامن مع فشل اختبار IP.','أعد اختبار DNS بعد استعادة الوصول إلى الإنترنت؛ لا نستطيع فصل السببين حالياً.','DNS');
-      const dhcpBad=dhcp.filter(x=>String(x.disabled)!=='true'&&String(x.status||'').toLowerCase()!=='bound'&&String(x.status||'')!=='');
-      if(dhcpBad.length)add('warn','عميل DHCP ليس بحالة Bound',dhcpBad.map(x=>(x.interface||'واجهة')+': '+x.status).join('، '),'تحقق من الخط والـ VLAN ومزود DHCP.','WAN');
-      const pppSecrets=R.sec.length, pppCount=activePpp.length, hotCount=activeHot.length;
-      if(data['ppp/active'].ok){if(pppSecrets&&pppCount===0)add('warn','لا توجد جلسات PPPoE نشطة','عدد الحسابات '+pppSecrets+' • الجلسات النشطة 0','تحقق من خدمة PPPoE وRADIUS والسجلات؛ قد يكون هذا طبيعياً خارج أوقات الاستخدام.','المشتركون');else checks.push({name:'جلسات PPPoE ('+pppCount+')',ok:true});}
-      const pppLog=logs.filter(x=>/ppp|pppoe/i.test(String(x.topics||'')+' '+String(x.message||''))&&/fail|error|timeout|terminat|discon|refus/i.test(String(x.message||'')));
-      if(pppLog.length>=5)add('warn','أحداث فشل PPPoE متكررة في السجل',pppLog.slice(-5).map(x=>String(x.message||'')).join(' • '),'افحص سبب الرفض أو الانقطاع لكل حساب؛ لا تفصل جميع الجلسات.','المشتركون');
-      const linkLogs=logs.filter(x=>/interface/i.test(String(x.topics||''))&&/link down/i.test(String(x.message||'')));
-      if(linkLogs.length>=4)add('warn','تكرار هبوط روابط الواجهات',linkLogs.length+' رسائل Link Down ضمن السجل المتاح','حدد الواجهة المتكررة وقارن أوقاتها مع انقطاعات المشتركين.','الواجهات');
-      const criticalLogs=logs.filter(x=>/critical|error/i.test(String(x.topics||'')));
-      if(criticalLogs.length)add('info','رسائل أخطاء محفوظة في سجل الراوتر',criticalLogs.length+' رسالة ضمن السجل المقروء • '+String((criticalLogs[criticalLogs.length-1]||{}).message||'').slice(0,160),'افتح السجل واقرأ السياق والتوقيت قبل اعتبارها سبباً مباشراً للعطل.','السجل');
-      if(data['ip/firewall/nat'].ok){
-        const nat=rows(data['ip/firewall/nat'].data).filter(x=>String(x.disabled)!=='true');
-        if(pppCount>0&&!nat.some(x=>String(x.chain||'')==='srcnat'&&String(x.action||'').toLowerCase()==='masquerade')&& !nat.some(x=>String(x.chain||'')==='srcnat'))add('info','لم تظهر قاعدة srcnat مفعّلة','هناك '+pppCount+' جلسة PPPoE نشطة ولا تظهر قاعدة srcnat في القائمة.','قد يكون التوجيه عاماً أو NAT منفذاً في مكان آخر؛ تحقق من تصميم العناوين قبل إضافة قاعدة.','الأمان والتوجيه');
+    const el=$('#scan'); if(!el||el.classList.contains('scan'))return;
+    if(useDemo||!NA||!R.on){sheet('<h2>فاحص الشبكة الذكي</h2><div class="al warn">اتصل براوتر حقيقي أولاً. لا تُعرض نتائج افتراضية.</div><button class="bt pr" data-a="close">إغلاق</button>');return;}
+    novaScanStop=false; el.classList.add('scan'); buzz();
+    const phases=['المنافذ والكوابل','الإنترنت وخوادم الأسماء','الشبكة الداخلية والتعارضات','استقرار البرودباند والمشتركون','الضغط وتشبع الاتصالات','العتاد والتغذية الكهربائية','الأمان والحماية'];
+    const findings=[],unavailable=[],done=[];
+    const rows=v=>Array.isArray(v)?v:(v&&typeof v==='object'?[v]:[]);
+    const num=v=>{if(v===undefined||v===null||v==='')return null;const n=Number(String(v).replace(/[, %]/g,''));return Number.isFinite(n)?n:null;};
+    const val=(o,...keys)=>{for(const k of keys)if(o&&o[k]!==undefined&&o[k]!==null&&o[k]!=='')return o[k];return null;};
+    const add=(level,title,evidence,action,group,affected=[])=>findings.push({level,title,evidence,action,group,affected});
+    const call=async(m,p,b)=>{try{return {ok:true,data:await api(m,p,b)};}catch(e){return {ok:false,error:String(e.message||e)};}};
+    const get=async(p)=>call('GET',p);
+    const mark=(name,r)=>{if(!r.ok)unavailable.push(name+': '+errAr(r.error));return r.ok?rows(r.data):[];};
+    const progress=(i,label)=>{T('sttl','المرحلة '+(i+1)+' من 7: '+label);};
+    const parseLogTime=s=>{const t=Date.parse(String(s||''));return Number.isFinite(t)?t:null;};
+    const parseUser=m=>{const s=String(m||'');let x=s.match(/<pppoe-([^>]+)>/i);if(x)return x[1];x=s.match(/(?:user|account|for)\s+([^\s,]+)/i);return x?x[1]:'';};
+    const push=(i)=>{if(novaScanStop)throw new Error('تم إيقاف الفحص بناءً على طلبك');};
+    try{
+      sheet('<div class="nova-deep" dir="rtl"><div class="nova-deep-head"><b>فاحص الشبكة الذكي</b><div class="nova-health"><strong id="ndscore">—</strong><small>صحة الشبكة</small></div><div class="nova-counts"><span>حرج <b id="ndcrit">0</b></span><span>تحذير <b id="ndwarn">0</b></span><span>تحسين وأمان <b id="ndinfo">0</b></span></div></div><div class="nova-progress"><div class="nova-progress-line"><i id="ndbar"></i></div><b id="ndphase">يستعد للفحص…</b><button class="bt" data-a="scanStop">إيقاف الفحص</button></div><div id="ndresults"></div><div id="ndunavailable"></div><button class="bt pr nova-report" data-a="scanReport">نسخ التقرير التنفيذي للواتساب</button><button class="bt" data-a="close">إغلاق</button></div>');
+      const render=()=>{
+        const c=findings.filter(x=>x.level==='critical').length,w=findings.filter(x=>x.level==='warning').length,inf=findings.filter(x=>x.level==='improve').length;
+        const score=Math.max(0,100-c*18-w*8-inf*2);
+        const set=(id,v)=>{const n=$('#'+id);if(n)n.textContent=v;};
+        set('ndscore',score+'%');set('ndcrit',c);set('ndwarn',w);set('ndinfo',inf);
+        const target=$('#ndresults');if(target)target.innerHTML=findings.length?findings.map((f,i)=>'<details class="nova-finding '+f.level+'" '+(i<3?'open':'')+'><summary><b>'+esc(f.title)+'</b><span>'+esc(f.group)+'</span><small>'+esc(f.level==='critical'?'حرج':f.level==='warning'?'تحذير':'تحسين وأمان')+'</small></summary><p>'+esc(f.evidence)+'</p><div class="nova-next">الإجراء المقترح: '+esc(f.action)+'</div>'+(f.affected.length?'<div class="nova-affected">المتأثرون: '+esc(f.affected.join('، '))+'</div>':'')+'</details>').join(''):'<div class="nova-none">لم تظهر نتائج حتى الآن.</div>';
+        const u=$('#ndunavailable');if(u)u.innerHTML=unavailable.length?'<div class="nova-unavailable"><b>فحوصات غير متاحة على هذا الجهاز أو تعذرت قراءتها</b>'+unavailable.map(x=>'<p>'+esc(x)+'</p>').join('')+'</div>':'';
+        window.__novaDeepReport='تقرير فاحص الشبكة الذكي\nصحة الشبكة: '+score+'%\nحرج: '+c+' • تحذير: '+w+' • تحسين وأمان: '+inf+'\n'+findings.map(f=>'['+(f.level==='critical'?'حرج':f.level==='warning'?'تحذير':'تحسين وأمان')+'] '+f.title+'\nالدليل: '+f.evidence+'\nالإجراء: '+f.action).join('\n\n');
+      };
+      for(let phase=0;phase<7;phase++){
+        push(phase);progress(phase,phases[phase]);
+        const label=$('#ndphase'),bar=$('#ndbar');if(label)label.textContent='المرحلة '+(phase+1)+' من 7 — '+phases[phase];if(bar)bar.style.width=(phase/7*100)+'%';
+        if(phase===0){
+          const ifs=mark('قراءة المنافذ',await get('interface'));
+          for(const i of ifs.filter(x=>String(x.type).toLowerCase()==='ether'&&String(x.running)==='true'&&String(x.disabled)!=='true')){
+            push(phase);
+            const mon=await call('POST','interface/ethernet/monitor',{numbers:i.name,once:''});
+            if(!mon.ok){unavailable.push('مراقبة سرعة '+i.name+': '+errAr(mon.error));continue;}
+            const m=rows(mon.data)[0]||{},rate=String(val(m,'rate','speed')||'').toLowerCase(),duplex=String(val(m,'full-duplex','full-duplex-mode')||'').toLowerCase();
+            if(/10\s*mbps|10m/.test(rate))add('critical','سرعة منفذ منخفضة جداً',i.name+' يعمل بسرعة '+rate,'افحص الكابل والفيشة ومصدر التغذية والطرف المقابل.','المنافذ',[i.name]);
+            if(duplex==='false'||duplex==='no'||/half/.test(duplex))add('critical','المنفذ يعمل بازدواج غير كامل',i.name+' • '+duplex,'افحص الكابل والتفاوض التلقائي والطرف المقابل.','المنافذ',[i.name]);
+          }
+          if(ifs.length)done.push('تمت قراءة '+ifs.length+' واجهة');
+          for(const i of ifs){const rx=num(i['rx-error']),tx=num(i['tx-error']),downs=num(i['link-downs']);if((rx||0)>0||(tx||0)>0)add('warning','أخطاء على المنفذ',i.name+' • استقبال: '+(rx??'غير متاح')+' • إرسال: '+(tx??'غير متاح'),'راقب زيادة العدادات مع الزمن وافحص الكابل والطرف المقابل.','المنافذ',[i.name]);if(downs!==null&&downs>=10)add('warning','سقوط متكرر للربط',i.name+' • مرات الهبوط: '+downs,'راجع الكابل والطاقة وسجل توقيت الانقطاعات.','المنافذ',[i.name]);}
+        }else if(phase===1){
+          const [rt,dns]=await Promise.all([get('ip/route'),get('ip/dns')]);
+          const routes=mark('المسارات',rt),d=mark('إعدادات خوادم الأسماء',dns);
+          const def=routes.filter(x=>(x['dst-address']==='0.0.0.0/0'||x.dst==='0.0.0.0/0')&&String(x.active)==='true');
+          if(rt.ok&&!def.length)add('critical','لا يوجد مسار افتراضي نشط','لم يظهر مسار نشط إلى 0.0.0.0/0','راجع بوابات الخطوط وجداول التوجيه وقواعد PCC دون إضافة مسار عشوائي.','الإنترنت');
+          else if(def.length)done.push('المسارات الافتراضية النشطة: '+def.length);
+          for(const host of ['1.1.1.1','8.8.8.8']){push(phase);const p=await call('POST','ping',{address:host,count:'3',size:'64'});if(!p.ok){unavailable.push('اختبار الوصول إلى '+host+': '+errAr(p.error));continue;}const pr=rows(p.data),times=pr.map(x=>num(String(val(x,'time')||'').replace(/ms/i,''))).filter(x=>x!==null),loss=pr.length?Math.max(0,Math.round((1-times.length/3)*100)):null;if(loss===100)add('warning','لا توجد استجابة من عنوان خارجي',host+' • فقد الحزم 100%','قارن الخطوط والبوابة؛ قد تُحجب رسائل ICMP ولا يكفي ذلك وحده لإثبات انقطاع الإنترنت.','الإنترنت');else if(times.length)add('info','قياس استجابة الإنترنت',host+' • متوسط '+(times.reduce((a,b)=>a+b,0)/times.length).toFixed(1)+' مللي ثانية • فقد '+(loss??'غير متاح')+'%','قارن القياس بين الخطوط وأوقات الذروة.','الإنترنت');}
+          if(d.length){const servers=String(val(d[0],'servers')||'').split(',').map(x=>x.trim()).filter(Boolean);if(!servers.length)add('warning','لا توجد خوادم أسماء محددة','قائمة الخوادم فارغة أو غير مقروءة','حدد خوادم أسماء موثوقة بعد التحقق من سياسة الشبكة.','خوادم الأسماء');const used=num(val(d[0],'cache-used')),size=num(val(d[0],'cache-size'));if(used!==null&&size!==null&&size>0&&used/size>0.85)add('warning','استهلاك ذاكرة خوادم الأسماء مرتفع',used+' من '+size+' كيلوبايت','راقب الاستهلاك ومعدل الاستعلامات قبل تنظيف الذاكرة.','خوادم الأسماء');}
+        }else if(phase===2){
+          const [alerts,arp,logs]=await Promise.all([get('ip/dhcp-server/alert'),get('ip/arp'),get('log')]);
+          const al=mark('تنبيهات خادم التوزيع',alerts),ar=mark('جدول العناوين والأجهزة',arp),lg=mark('سجل الراوتر',logs);
+          if(al.length)add('critical','تنبيه خادم توزيع عناوين دخيل',al.map(x=>String(val(x,'server','interface','address')||'تنبيه')).join('، '),'حدد الجهاز غير المصرح به وافصله بعد التأكد من موقعه.','الشبكة الداخلية');
+          const macs={};ar.forEach(x=>{const mac=String(x['mac-address']||'').toLowerCase();if(mac){(macs[mac]||(macs[mac]=[])).push(x.address||'');}});
+          Object.keys(macs).filter(m=>macs[m].length>1).forEach(m=>add('warning','عنوان جهاز مكرر في جدول الجيران',m+' • '+macs[m].join('، '),'تحقق من تكرار العنوان أو تعدد الواجهات؛ لا تفترض أنه تعارض مؤكد.','الشبكة الداخلية',macs[m]));
+          const rogue=lg.filter(x=>/dhcp.?alert|rogue dhcp/i.test(String(x.message||'')+' '+String(x.topics||'')));
+          if(rogue.length)add('critical','رصد تنبيه توزيع عناوين غير مصرح به',rogue.slice(-4).map(x=>x.message||'').join(' • '),'حدد مصدر DHCP المخالف وتحقق من منفذ دخوله.','الشبكة الداخلية');
+          const loops=lg.filter(x=>/loop|excessive broadcast/i.test(String(x.message||'')));if(loops.length)add('warning','مؤشرات حلقة أو بث متكرر',loops.slice(-4).map(x=>x.message||'').join(' • '),'افحص التوصيلات والحلقات وإعدادات الحماية من العواصف.','الشبكة الداخلية');
+        }else if(phase===3){
+          const [sec,act,logs,pools,used,queues]=await Promise.all([get('ppp/secret'),get('ppp/active'),get('log'),get('ip/pool'),get('ip/pool/used'),get('queue/simple')]);
+          const secrets=mark('حسابات PPPoE',sec),active=mark('جلسات PPPoE',act),lg=mark('السجلات',logs),pool=mark('مجالات العناوين',pools),pu=mark('العناوين المستخدمة',used),q=mark('قيود السرعة',queues);
+          const sm=new Map(secrets.map(x=>[x.name,x]));
+          const ghosts=active.filter(x=>sm.has(x.name)&&String(sm.get(x.name).disabled)==='true');
+          if(ghosts.length)add('critical','جلسات نشطة لحسابات معطّلة',ghosts.map(x=>x.name).join('، '),'راجع كل جلسة وتأكد من سبب بقائها؛ لم يتم فصل أي مشترك.','البرودباند',ghosts.map(x=>x.name));
+          const dup={};active.forEach(x=>(dup[x.name]||(dup[x.name]=[])).push(x));Object.keys(dup).filter(n=>dup[n].length>1).forEach(n=>add('warning','جلسات متعددة للحساب نفسه',n+' • '+dup[n].length+' جلسات','تحقق من سياسة تعدد الجلسات قبل الفصل.','البرودباند',[n]));
+          const flap=window.Core&&Core.analyzeFlappingLogs?Core.analyzeFlappingLogs(lg):[];
+          flap.forEach(f=>add('warning','تقطيع متكرر لمشترك',f.user+' • '+f.drops+' انقطاعات مرصودة','افحص الإشارة والكابل والطاقة وسجلات القطاع قبل نسبة السبب للمشترك.','البرودباند',[f.user]));
+          const auth=lg.filter(x=>/authentication failed|login failure|chap|caller-id/i.test(String(x.message||'')));if(auth.length)add('warning','محاولات مصادقة أو تحقق MAC فاشلة',auth.slice(-8).map(x=>x.message||'').join(' • '),'طابق اسم الحساب ووقت المحاولة وعنوان MAC قبل تغيير بيانات الدخول.','البرودباند');
+          const usedBy={};pu.forEach(x=>{const n=String(val(x,'pool','name')||'');usedBy[n]=(usedBy[n]||0)+1;});
+          pool.forEach(x=>{const name=x.name||'',ranges=String(x.ranges||'');const cap=ranges.split(',').reduce((s,r)=>{const m=r.trim().match(/(\d+)\.(\d+)\.(\d+)\.(\d+)-(\d+)\.(\d+)\.(\d+)\.(\d+)/);if(!m)return s;const a=m.slice(1,5).map(Number),b=m.slice(5,9).map(Number),to=v=>v.reduce((n,z)=>n*256+z,0);return s+Math.max(0,to(b)-to(a)+1);},0);if(cap>0&&usedBy[name]/cap>0.85)add('critical','مجال عناوين الشبكة يقترب من الامتلاء',name+' • مستخدم '+(usedBy[name]||0)+' من '+cap,'وسّع المجال بعد مراجعة التوجيه والتداخلات؛ لا تغيّر المدى أثناء التشغيل دون خطة.','البرودباند',[name]);});
+          q.forEach(x=>{if(String(x.disabled)==='true'&&/temp|temporary|مؤقت/i.test(String(x.comment||'')+' '+String(x.name||'')))add('warning','قيد سرعة مؤقت معطّل أو متروك',String(x.name||'قيد')+' • '+String(x.comment||''),'راجع مالك القيد وهدفه وتاريخه قبل إزالته.','البرودباند',[x.name||'']);});
+        }else if(phase===4){
+          const count=await call('POST','ip/firewall/connection/print',{'count-only':''});
+          if(!count.ok)unavailable.push('عدد الاتصالات: '+errAr(count.error));else{const raw=rows(count.data)[0]||{},total=num(val(raw,'ret','count'))??num(raw);if(total!==null&&total>20000){add('warning','عدد الاتصالات مرتفع؛ تم تخطي التحليل التفصيلي',total+' اتصالاً','تجنب سحب جدول الاتصالات كاملاً أثناء الضغط؛ راقب الذاكرة والمعالج.','الضغط');}else if(total!==null){const con=await get('ip/firewall/connection');const cr=mark('جدول الاتصالات',con);const per={};cr.forEach(x=>{const ip=String(x['src-address']||'').split(':')[0];if(ip)per[ip]=(per[ip]||0)+1;});Object.keys(per).filter(ip=>per[ip]>250).forEach(ip=>add('warning','عدد اتصالات مرتفع لمصدر واحد',ip+' • '+per[ip]+' اتصالاً','تحقق من صاحب العنوان ونمط الاستخدام قبل تقييده.','الضغط',[ip]));}}
+          const qs=await get('queue/simple');const q=mark('مراقبة حدود السرعة',qs);q.forEach(x=>{const max=String(x['max-limit']||'').split('/').map(num),rate=String(x.rate||'').split('/').map(num);if(max.length===2&&rate.length===2&&max[0]>0&&max[1]>0&&((rate[0]||0)/max[0]>.9||(rate[1]||0)/max[1]>.9))add('improve','مشترك قريب من سقف باقته',String(x.name||x.target||'مشترك')+' • استهلاك يتجاوز 90% من الحد','راجع احتياجه الفعلي واقترح باقة أعلى عند تكرار التشبع.','الضغط',[x.name||'']);});
+        }else if(phase===5){
+          const [res,health]=await Promise.all([get('system/resource'),get('system/health')]);
+          const r=mark('موارد الراوتر',res)[0]||{},h=mark('حساسات العتاد',health);
+          const cpu=num(r['cpu-load']),memT=num(r['total-memory']),memF=num(r['free-memory']),diskT=num(r['total-hdd-space']),diskF=num(r['free-hdd-space']);
+          if(cpu!==null&&cpu>=95)add('critical','المعالج في حالة ضغط حرج',cpu+'%','حدد العمليات المسببة للحمل وافحص وقت الذروة.','العتاد');else if(cpu!==null&&cpu>80)add('warning','استخدام المعالج مرتفع',cpu+'%','راقب الحمل وحدد العمليات الأعلى استهلاكاً.','العتاد');
+          if(memT>0&&memF!==null){const pct=(memT-memF)/memT*100;if(pct>85)add('warning','استهلاك الذاكرة مرتفع',pct.toFixed(1)+'%','راجع نمو الاتصالات والخدمات قبل إعادة التشغيل.','العتاد');}
+          if(diskT>0&&diskF!==null){const pct=(diskT-diskF)/diskT*100;if(pct>85)add('warning','التخزين الداخلي يقترب من الامتلاء',pct.toFixed(1)+'%','راجع السجلات والملفات يدوياً قبل حذف أي شيء.','العتاد');}
+          const hv=h.map(x=>({name:String(x.name||x.sensor||'').toLowerCase(),value:num(val(x,'value'))})).filter(x=>x.value!==null);
+          const temp=hv.find(x=>/temp|temperature/.test(x.name)),volt=hv.find(x=>/volt/.test(x.name));
+          if(temp&&temp.value>80)add('critical','حرارة الراوتر حرجة',temp.value+' درجة مئوية','افحص التهوية والتبريد ومكان تركيب الجهاز.','العتاد');else if(temp&&temp.value>65)add('warning','حرارة الراوتر مرتفعة',temp.value+' درجة مئوية','راقب التهوية والحرارة خلال ساعات الحمل.','العتاد');
+          if(volt&&volt.value>0&&volt.value<20)add('warning','جهد التغذية منخفض',volt.value+' فولت','افحص مزود الطاقة والبطارية والأسلاك.','العتاد');
+          if(!temp)unavailable.push('قياس الحرارة: غير متاح على هذا البورد');if(!volt)unavailable.push('قياس الجهد: غير متاح على هذا البورد');
+        }else if(phase===6){
+          const [logs,services]=await Promise.all([get('log'),get('ip/service')]);
+          const lg=mark('سجل محاولات الدخول',logs),svcs=mark('الخدمات',services);
+          const fails=lg.filter(x=>/login failure|authentication failed|failed login/i.test(String(x.message||'')));
+          const ips={};fails.forEach(x=>{const m=String(x.message||'').match(/(?:from|src)\s+(\d{1,3}(?:\.\d{1,3}){3})/i);if(m)ips[m[1]]=(ips[m[1]]||0)+1;});
+          Object.keys(ips).filter(ip=>ips[ip]>=3).forEach(ip=>add('warning','محاولات دخول فاشلة متكررة',ip+' • '+ips[ip]+' محاولات','تحقق من مصدر العنوان قبل حظره؛ قد يكون عنوان إدارة مشروعاً.','الأمان',[ip]));
+          svcs.filter(x=>['telnet','ftp'].includes(String(x.name||'').toLowerCase())&&String(x.disabled)!=='true').forEach(x=>add('improve','خدمة إدارة غير مشفرة مفعّلة',x.name+' • المنفذ '+(x.port||'غير معروف')+' • السماح '+(x.address||'من أي عنوان'),'قيّد الوصول إلى شبكة الإدارة أو عطّل الخدمة بعد التأكد من عدم اعتماد أجهزة عليها.','الأمان',[x.name]));
+          const open=R.act.filter(x=>!String(x['caller-id']||'').trim());if(open.length)add('improve','جلسات بلا قفل عنوان الجهاز',open.length+' جلسة: '+open.slice(0,25).map(x=>x.name).join('، '),'راجع سياسة ربط العناوين قبل تفعيل القفل؛ قد يكون تركه مفتوحاً مقصوداً.','الأمان',open.map(x=>x.name));
+        }
+        render();
       }
-      if(data['ip/firewall/filter'].ok){
-        const filters=rows(data['ip/firewall/filter'].data).filter(x=>String(x.disabled)!=='true');
-        if(filters.length===0)add('warn','قائمة Firewall Filter فارغة أو غير مقروءة','لم تظهر قواعد filter مفعّلة.','راجع سياسة حماية الراوتر من WAN، ولا تنسخ قواعد جاهزة فوق إعداداتك الحالية.','الأمان');
-      }
-      if(queues.length){const disabled=queues.filter(q=>String(q.disabled)==='true').length;if(disabled)add('info','هناك Queue معطّلة',disabled+' من '+queues.length+' قواعد Simple Queue معطّلة','تحقق هل التعطيل مقصود؛ لا يؤكد هذا وحده وجود خلل بالسرعة.','الجودة');}
-      const unknown=checks.length+findings.length;
-      const critical=findings.filter(x=>x.level==='critical').length,warn=findings.filter(x=>x.level==='warn').length,info=findings.filter(x=>x.level==='info').length;
-      const score=Math.max(0,100-critical*25-warn*10-info*2);
-      const grade=critical?'يحتاج تدخلاً':warn?'يحتاج متابعة':findings.length?'ملاحظات للفحص':'لم تُكتشف مشكلة واضحة';
-      const levelClass=x=>x==='critical'?'bad':x==='warn'?'warn':'info';
-      const cards=findings.map(f=>'<article class="nova-diag-item '+levelClass(f.level)+'"><div class="nova-diag-top"><b>'+esc(f.title)+'</b><span>'+esc(f.group)+'</span></div><p>'+esc(f.evidence)+'</p><small>الخطوة المقترحة: '+esc(f.action)+'</small></article>').join('');
-      const healthy=checks.length?'<div class="nova-diag-ok">✓ اجتاز '+checks.length+' فحصاً من الفحوصات التي أمكن قراءتها</div>':'';
-      const unavailable=checks.filter(x=>!x.ok).length;
-      const unavailableRows=got.filter(x=>!x.ok).length;
-      const report='تقرير تشخيص NOVA\n'+new Date().toLocaleString('ar')+'\nالحالة: '+grade+'\nالنتيجة: '+score+'/100\n'+findings.map(f=>'['+f.level+'] '+f.title+' — '+f.evidence+' — '+f.action).join('\n');
-      window.__novaDiagReport=report;
-      sheet('<div class="nova-diag" dir="rtl"><header class="nova-diag-head"><span>نوفا • تشخيص الشبكة</span><h2>'+grade+'</h2><div class="nova-diag-score"><strong>'+score+'</strong><small>/ 100</small></div><div class="nova-diag-counts"><span>حرج '+critical+'</span><span>تحذير '+warn+'</span><span>ملاحظات '+info+'</span></div></header>'+
-        '<div class="nova-diag-section-title">النتائج المكتشفة <small>'+findings.length+' نتيجة</small></div>'+
-        (cards||'<div class="nova-diag-ok">لم تظهر مؤشرات خلل واضحة ضمن الفحوصات المتاحة. هذا لا يعني ضمان سلامة كل أجزاء الشبكة.</div>')+healthy+
-        (unavailableRows?'<div class="nova-diag-unavailable">تعذرت قراءة '+unavailableRows+' مصادر بيانات؛ لذلك قد تكون بعض النتائج غير مكتملة.</div>':'')+
-        '<div class="nova-diag-foot">فحص قراءة فقط • لا يغيّر إعدادات الراوتر. اختبارات Ping صادرة من الراوتر وليست من أجهزة المشتركين.</div>'+
-        '<div class="row2"><button class="bt pr" data-a="cp" data-v="__NOVA_DIAG_REPORT__">نسخ التقرير</button><button class="bt" data-a="close">إغلاق</button></div></div>');
-      const copyBtn=$('.nova-diag [data-a="cp"]');if(copyBtn)copyBtn.dataset.v=report;
-      audit('تشخيص NOVA: '+critical+' حرج، '+warn+' تحذير، '+info+' ملاحظة');
-    } catch(e) {
-      sheet('<h2>تعذّر إكمال التشخيص</h2><div class="al bad">'+esc(errAr(e.message))+'</div><p>لم يتم تغيير أي إعداد على الراوتر.</p><button class="bt pr" data-a="close">إغلاق</button>');
-    } finally {
-      el.classList.remove('scan'); T('sttl','البحث عن المشاكل');
-    }
+      push(7);const bar=$('#ndbar');if(bar)bar.style.width='100%';
+      const phaseLabel=$('#ndphase');if(phaseLabel)phaseLabel.textContent=novaScanStop?'تم إيقاف الفحص':'اكتمل فحص المراحل السبع';
+      if(novaScanStop)toast('تم إيقاف الفحص؛ عُرضت النتائج التي اكتملت فقط');else toast('اكتمل فحص الشبكة');
+      render();audit('اكتمل فحص الشبكة: '+findings.length+' نتيجة');
+    }catch(e){const phaseLabel=$('#ndphase');if(phaseLabel)phaseLabel.textContent='توقف الفحص';toast(e.message||'توقف الفحص');}
+    finally{el.classList.remove('scan');T('sttl','البحث عن المشاكل');}
   }
+  function stopNovaScan(){novaScanStop=true;toast('سيتم إيقاف الفحص بعد انتهاء الطلب الجاري');}
 
   /* ====== 8. MULTI-ROLE RBAC LOCK ====== */
   let enteredPin = '';
@@ -1682,6 +1682,8 @@
     if (a == 'spotlight') { openSpotlight(); return; }
     if (a == 'trf') { openTrafficModal(); return; }
     if (a == 'scan') { runQuickScan(); return; }
+    if (a == 'scanStop') { stopNovaScan(); return; }
+    if (a == 'scanReport') { copyVal(window.__novaDeepReport || 'لا يوجد تقرير مكتمل بعد'); return; }
     if (a == 'sunToggle') {
       const next = C.theme === 'daylight' ? (C.lastDarkTheme || 'gold') : 'daylight';
       if (C.theme !== 'daylight') C.lastDarkTheme = C.theme;
