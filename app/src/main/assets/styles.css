@@ -1278,3 +1278,27 @@ body.nv-hs-open{overflow:hidden}
 .nv-hsu-cardtop,.nv-hsu-main,.nv-hsu-tools,.nv-hsu-meta,.nv-hsu-usage>div,.nv-hsu-expiry>div{display:flex;align-items:center;justify-content:space-between;gap:7px}.nv-hsu-main{justify-content:flex-start;min-width:0}.nv-hsu-main>b{font:800 17px monospace;color:#fff;overflow:hidden;text-overflow:ellipsis}.nv-hsu-state{font-size:9px;padding:4px 7px;border-radius:99px;background:#ffffff12;color:#d8c38f;white-space:nowrap}.nv-hsu-tools{flex-shrink:0}.nv-hsu-plan{font-size:10px;color:#d7bd7b;background:#c9a65a16;padding:5px 8px;border-radius:8px;max-width:85px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nv-hsu-tools input{width:18px;height:18px;accent-color:#d5b66c}
 .nv-hsu-meta{justify-content:flex-start;flex-wrap:wrap;margin:11px 0 10px}.nv-hsu-meta>span{font-size:10px;color:#b8b2a7;background:#ffffff08;border:1px solid #ffffff0b;padding:6px 8px;border-radius:9px}.nv-hsu-meta button{border:0;background:none;color:#d9bd7a;font-size:9px;min-height:0;min-width:0}.nv-hsu-meta .live{color:#9df0c9;background:#123d2e}.nv-hsu-usage>div{font-size:10px;color:#c7c0b3}.nv-hsu-track{height:5px;margin:7px 0 10px;background:#ffffff12;border-radius:99px;overflow:hidden}.nv-hsu-track i{display:block;height:100%;border-radius:99px;background:var(--usage);box-shadow:0 0 10px var(--usage)}.nv-hsu-expiry{border-top:1px solid #ffffff0c;padding-top:8px}.nv-hsu-expiry span{font-size:10px;color:#d9c18a}.nv-hsu-expiry b{font-size:10px;color:#83d9a8}.nv-hsu-expiry b.bad{color:#ff8585}.nv-hsu-expiry small{display:block;margin-top:6px;color:#88877f;font-size:10px;line-height:1.9}
 #nvhsu-more{text-align:center;color:#8f897c;font-size:10px;padding:12px}.nv-hsu-tabs{position:fixed;z-index:35;bottom:0;left:0;right:0;display:flex;gap:5px;padding:9px 10px calc(9px + env(safe-area-inset-bottom));background:#0b0c10ed;border-top:1px solid #c7a65a45;backdrop-filter:blur(18px)}.nv-hsu-tabs button{flex:1;border:1px solid #ffffff12;border-radius:12px;background:#17191e;color:#a8a39a;padding:11px 4px;font-size:11px}.nv-hsu-tabs button.active{background:linear-gradient(145deg,#5b4824,#292114);border-color:#d4b66d;color:#fff0c4}.nv-hsu-refresh{position:fixed;left:12px;bottom:82px;z-index:34;border:1px solid #c9aa63;border-radius:99px;background:#292316;color:#f2dca6;padding:8px 12px;font-size:10px}.nv-hsu-bulk{position:fixed;z-index:40;left:8px;right:8px;bottom:78px;display:flex;gap:5px;align-items:center;overflow-x:auto;padding:9px;border:1px solid #d5b66c66;border-radius:15px;background:#17140ff2;box-shadow:0 10px 30px #0009}.nv-hsu-bulk[hidden]{display:none}.nv-hsu-bulk b,.nv-hsu-bulk button{white-space:nowrap;font-size:10px}.nv-hsu-bulk b{color:#f2d99c}.nv-hsu-bulk button{border:1px solid #ffffff1a;background:#29251d;color:#eee0bd;border-radius:9px;padding:8px}.nv-hsu-sheet{color:#eee6d4}.nv-hsu-grip{width:42px;height:4px;border-radius:8px;background:#b89a5c;margin:0 auto 15px}.nv-hsu-sheet h2{color:#f0d89d}.nv-hsu-sheet p,.nv-hsu-sheet small{color:#aaa395}.nv-hsu-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:16px 0}.nv-hsu-actions button{min-height:48px;border:1px solid #c5a45c44;border-radius:12px;background:linear-gradient(145deg,#24232a,#15161b);color:#e9d39b;font-weight:700;font-size:12px}.nv-hsu-actions button.danger{background:#482326;color:#ffcaca;border-color:#d55b5b}.nv-hsu-list{padding-bottom:100px}.nv-hsu-list .nv-hsu-card{margin-top:10px}.nv-hsu-list p{font-size:11px;color:#b7b0a4}
+
+/* Nova Hotspot Users — refined mobile density and safe-area layout */
+.nv-hsu-page{padding-bottom:calc(118px + env(safe-area-inset-bottom));}
+.nv-hsu-head{position:sticky;top:0;z-index:20;background:rgba(13,14,18,.96);backdrop-filter:blur(16px);}
+.nv-hsu-card{border-color:rgba(213,182,108,.13);transition:border-color .18s ease,transform .18s ease;}
+.nv-hsu-card:active{transform:scale(.995);border-color:rgba(225,196,126,.42);}
+.nv-hsu-cardtop{min-width:0;}
+.nv-hsu-main{flex:1;overflow:hidden;}
+.nv-hsu-main>b{max-width:42vw;direction:ltr;text-align:right;}
+.nv-hsu-state{flex-shrink:0;}
+.nv-hsu-tools{gap:5px;}
+.nv-hsu-tools>button{font-size:18px;line-height:1;}
+.nv-hsu-meta{gap:6px;}
+.nv-hsu-meta>span{max-width:100%;overflow-wrap:anywhere;}
+.nv-hsu-expiry small{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;direction:rtl;}
+.nv-hsu-tabs{padding-left:12px;padding-right:12px;padding-bottom:calc(9px + env(safe-area-inset-bottom));}
+#nvhsu-scroll{height:calc(100dvh - 270px);padding-bottom:24px;}
+.nv-hsu-bulk{bottom:calc(72px + env(safe-area-inset-bottom));}
+.nv-hsu-actions button:active,.nv-hsu-tabs button:active{transform:scale(.98);}
+.nv-hsu-card.online .nv-hsu-state{color:#9df0c9;background:#123d2e;}
+.nv-hsu-card.expired .nv-hsu-state{color:#ffaaaa;background:#4b2228;}
+.nv-hsu-card.quota .nv-hsu-state{color:#d2c0ff;background:#30254d;}
+.nv-hsu-card.disabled .nv-hsu-state{color:#c1c1c1;background:#303238;}
+@media(max-width:390px){.nv-hsu-head{gap:5px;padding:8px}.nv-hsu-head b{font-size:15px}.nv-hsu-head button{min-width:31px}.nv-hsu-search select{max-width:102px}.nv-hsu-main>b{font-size:15px;max-width:36vw}.nv-hsu-plan{max-width:72px}}
