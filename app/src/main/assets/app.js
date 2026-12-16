@@ -1846,7 +1846,7 @@
     if(a==='nbcopy'||a==='nbcopyall'){const d=nbStore.devices[decodeURIComponent(btn.dataset.key||'')];if(d)copyVal(a==='nbcopyall'?[d.identity,d.model,d.ip,d['mac-address'],d.interface,d.version].filter(Boolean).join(' | '):[d.ip,d['mac-address']].filter(Boolean).join(' | '));return;}
     if(a==='nbnote'){const d=nbStore.devices[decodeURIComponent(btn.dataset.key||'')];if(d){d.note=$('#nbNote')?.value.trim()||'';nbWrite();toast('تم حفظ التسمية');openBroadcastDetail(d.key);}return;}
     if(a==='nbdelete'){const k=decodeURIComponent(btn.dataset.key||''),d=nbStore.devices[k];if(d&&!d.active&&confirm('حذف الجهاز النائم من السجل؟')){delete nbStore.devices[k];nbWrite();close();render();}return;}
-    if(a==='nbclearsleep'){if(confirm('مسح جميع الأجهزة النائمة من السجل المحلي؟')){Object.keys(nbStore.devices).forEach(k=>{if(!nbStore.devices[k].active)delete nbStore.devices[k];});nbWrite();render();toast('تم مسح سجل النائمين');}return;}
+    if(a==='nbclearsleep'){if(confirm('مسح جميع الأجهزة النائمة من السجل المحلي؟')){Object.keys(nbStore.devices).forEach(k=>{if(!nbStore.devices[k].active)delete nbStore.devices[k];});nbWrite();close();render();toast('تم مسح سجل النائمين');}return;}
     if(a==='nbping'){await pingBroadcastDevice(decodeURIComponent(btn.dataset.key||''));return;}
 
     if (a == 'ptower') { towerFilter=btn.dataset.tower||''; F='all'; render(); return; }
@@ -2204,7 +2204,7 @@
     if (a == 'expJsonDb') { const safe = Object.assign({}, C, { routers: C.routers.map(r => Object.assign({}, r, { pass: '' })) }); if (NA && NA.exportFile) NA.exportFile('Nova_v8_DB_' + today() + '.json', 'application/json', JSON.stringify(safe, null, 2)); else shareVal('Nova DB', JSON.stringify(safe)); return; }
 
     /* SNMP Towers, Multi-WAN, Tools, CLI, Sales, Agents, Backup, UM, Settings */
-    if (a == 'nbtab') { nbTab = btn.dataset.v; render(); return; }
+    if (a == 'nbtab') { close(); nbTab = btn.dataset.v; render(); return; }
     if (a == 'scanTowers') {
       if (!C.towers.length) { toast('أضف أبراجاً أولاً'); return; }
       toast('قراءة إشارات SNMP لـ ' + C.towers.length + ' برج…');
