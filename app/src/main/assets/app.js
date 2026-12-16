@@ -1559,6 +1559,13 @@
       return;
     }
     $('#app').innerHTML = '<div class="pg">' + (err && pg != 'rt' ? `<div class="al bad">${ic('warn')} ${esc(err)}</div>` : '') + (map[pg] ? map[pg]() : '') + '</div>';
+    if (pg === 'hot') {
+      hsuRender(true);
+      const hq=document.querySelector('#nvhsu-query');
+      if(hq)hq.addEventListener('input',()=>{clearTimeout(window.__nvhsuDebounce);window.__nvhsuDebounce=setTimeout(()=>{HSU.query=hq.value;hsuRender(true);},150);});
+      const hp=document.querySelector('#nvhsu-profile');if(hp)hp.addEventListener('change',()=>{HSU.profile=hp.value;hsuRender(true);});
+      const hs=document.querySelector('#nvhsu-sort');if(hs)hs.addEventListener('change',()=>{HSU.sort=hs.value;hsuRender(true);});
+    }
     if (pg === 'radar' && radarTab === 'batt') drawVoltageChart($('#voltChart'), voltData.points || []);
     const qi = $('#q');
     if (qi) {
