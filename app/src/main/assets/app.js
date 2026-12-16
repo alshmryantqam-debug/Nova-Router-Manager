@@ -642,7 +642,7 @@
       }
       if (explicitZero || (received === null && rtt === null) || (received !== null && received <= 0)) {
         recordHomePingFailure(true);
-      } else if (rtt !== null && (received === null || received > 0)) {
+      } else if (received > 0 || rtt !== null) {
         homePingFailures = 0;
         netPing = { ms: rtt, status: 'ok', at: Date.now(), errorText: '' };
         pingHistory.push(rtt);
@@ -671,7 +671,7 @@
     const card = $('.ping-card');
     const ms = netPing.ms;
     const state = netPing.status === 'timeout' ? 'لا يوجد رد' :
-      netPing.status === 'ok' ? (ms <= 45 ? 'ممتاز' : ms <= 95 ? 'جيد' : 'مرتفع') : 'جار القياس';
+      netPing.status === 'ok' ? (ms === null ? 'تم الرد' : ms <= 45 ? 'ممتاز' : ms <= 95 ? 'جيد' : 'مرتفع') : 'جار القياس';
     T('vlb', 'بنج 8.8.8.8');
     T('volt', ms !== null && Number.isFinite(ms) ? Math.round(ms) : '--');
     T('pingstate', state);
