@@ -2387,7 +2387,8 @@
     if (a == 'openip') { openExt('http://' + btn.dataset.ip); return; }
   });
 
-  window.__back = () => {\n    if ($('#nvHsRoot')?.innerHTML) { $('#nvHsRoot').innerHTML=''; document.body.classList.remove('nv-hs-open'); return true; }
+  window.__back = () => {
+    if ($('#nvHsRoot')?.innerHTML) { $('#nvHsRoot').innerHTML=''; document.body.classList.remove('nv-hs-open'); return true; }
     if (shOn()) { close(); return true; }
     if (SEL.size) { SEL.clear(); render(); return true; }
     if (pg !== 'home' && pg !== 'rt') { go('home'); return true; }
