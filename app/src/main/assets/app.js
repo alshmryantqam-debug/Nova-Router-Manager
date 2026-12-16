@@ -130,11 +130,8 @@
 
   let qTreeRows = [], mangleRows = [], mndpRows = [], towerResults = {}, cliLog = [], lastGenCards = [];
   let flappingList = [], secIssues = [], wanBloatList = [], voltData = { points: [], status: 'collecting' };
-  let netPing = { ms: null, status: 'waiting', at: 0, lossPct: null, jitter: null, samples: [] }, netPingBusy = false;
-  let pingTimerBusy = false, heavyScanActive = false;
-  const PING_PREF_KEY = 'nova_home_ping_v2';
-  const loadPingPrefs = () => { try { return Object.assign({ target: '8.8.8.8', routingTable: 'main', interface: '', autoFallback: true }, JSON.parse(localStorage.getItem(PING_PREF_KEY) || '{}')); } catch (_) { return { target: '8.8.8.8', routingTable: 'main', interface: '', autoFallback: true }; } };
-  let pingPrefs = loadPingPrefs();
+  let netPing = { ms: null, status: 'waiting', at: 0, errorText: '' };
+  let heavyScanActive = false, homePingTimer = null, homePingInFlight = false, homePingFailures = 0;
   let pingHistory = [];
   let autoExpiryInstalled = false;
 
@@ -558,22 +555,28 @@
     spark($('#s2'), H2, Math.max(10, ...H2), '#cfe0ff');
   }
 
-  /* Accurate RouterOS v6/v7 RTT parsing and single-flight home ping. */
+  /* RouterOS v6/v7 RTT parsing + serialized dashboard-only 8.8.8.8 probe. */
   function parseRouterOsRttMs(raw) {
     if (raw === null || raw === undefined) return null;
     const value = String(raw).trim().toLowerCase();
     if (!value || /^(?:timeout|timed out|unreachable|no reply|تجاوزت المهلة)$/i.test(value)) return null;
     const clock = value.match(/^(\d+):(\d{2}):(\d{2})(?:\.(\d+))?$/);
-    if (clock) return (+clock[1] * 3600000) + (+clock[2] * 60000) + (+clock[3] * 1000) + (clock[4] ? Number('0.' + clock[4]) * 1000 : 0);
-    const token = /(\d+(?:\.\d+)?)\s*(ms|us|µs|ns|s|m|h)/g;
+    if (clock) {
+      const ms = (+clock[1] * 3600000) + (+clock[2] * 60000) + (+clock[3] * 1000) +
+        (clock[4] ? Number('0.' + clock[4]) * 1000 : 0);
+      return Number.isFinite(ms) ? Math.round(ms) : null;
+    }
+    const token = /(\d+(?:\.\d+)?)\s*(ms|us|µs|μs|ns|s|m|h)/g;
     let match, total = 0, found = false;
     while ((match = token.exec(value))) {
       found = true;
       const n = Number(match[1]), unit = match[2];
-      total += n * (unit === 'h' ? 3600000 : unit === 'm' ? 60000 : unit === 's' ? 1000 : unit === 'ms' ? 1 : unit === 'ns' ? 0.000001 : 0.001);
+      total += n * (unit === 'h' ? 3600000 : unit === 'm' ? 60000 :
+        unit === 's' ? 1000 : unit === 'ms' ? 1 :
+        unit === 'ns' ? 0.000001 : 0.001);
     }
-    if (found) return Number.isFinite(total) ? total : null;
-    return /^\d+(?:\.\d+)?$/.test(value) ? Number(value) : null;
+    if (found) return Number.isFinite(total) ? Math.round(total) : null;
+    return /^\d+(?:\.\d+)?$/.test(value) ? Math.round(Number(value)) : null;
   }
   function pingRows(result) {
     if (Array.isArray(result)) return result;
@@ -584,134 +587,122 @@
     }
     return [];
   }
-  function pingSummary(rows, sentFallback) {
-    const times = []; let sent = null, received = null;
-    rows.forEach(row => {
-      if (!row || typeof row !== 'object') return;
-      const ms = parseRouterOsRttMs(row.time ?? row['avg-rtt'] ?? row['min-rtt'] ?? row['max-rtt']);
-      if (ms !== null && Number.isFinite(ms)) times.push(ms);
-      const s = Number(row.sent ?? row['sent-count'] ?? row['packets-sent']);
-      const r = Number(row.received ?? row['received-count'] ?? row['packets-received']);
-      if (Number.isFinite(s) && s >= 0) sent = s;
-      if (Number.isFinite(r) && r >= 0) received = r;
-      const loss = String(row['packet-loss'] ?? row.loss ?? '').match(/(\d+(?:\.\d+)?)\s*%/);
-      if (loss && sent === null) sent = 100;
-      if (loss && received === null) received = 100 - Number(loss[1]);
-    });
-    const actualSent = sent === null ? sentFallback : sent;
-    const actualReceived = received === null ? times.length : received;
-    const lossPct = actualSent > 0 ? Math.max(0, Math.min(100, (actualSent - actualReceived) / actualSent * 100)) : null;
-    const avgMs = times.length ? times.reduce((sum, n) => sum + n, 0) / times.length : null;
-    const jitter = times.length > 1 ? times.slice(1).reduce((sum, n, i) => sum + Math.abs(n - times[i]), 0) / (times.length - 1) : 0;
-    return { avgMs, lossPct, jitter, sent: actualSent, received: actualReceived, samples: times };
+  const HOME_PING_INTERVAL = 2500;
+  const homePingCanRun = () => R.on && !useDemo && pg === 'home' &&
+    document.visibilityState === 'visible' && !heavyScanActive;
+  function stopHomePingLoop() {
+    if (homePingTimer !== null) clearTimeout(homePingTimer);
+    homePingTimer = null;
   }
-  const savePingPrefs = () => { try { localStorage.setItem(PING_PREF_KEY, JSON.stringify(pingPrefs)); } catch (_) {} };
-  const pingErrorKind = error => {
-    const message = String(error && error.message || error || '').toLowerCase();
-    if (/not enough permissions|no permission|permission denied|not permitted|policy.*test|test.*permission/.test(message)) return 'permission';
-    if (/timeout|timed out|refused|socket|connect|connection|eof|reset|broken pipe|closed|8728|network unreachable/.test(message)) return 'connection';
-    return 'error';
-  };
-  async function runRouterPing(target, count, prefs = pingPrefs) {
-    const args = { address: target, count: String(count) };
-    if (prefs.routingTable) args['routing-table'] = prefs.routingTable;
-    if (prefs.interface) args.interface = prefs.interface;
-    return pingSummary(pingRows(await api('POST', 'ping', args)), count);
+  function scheduleHomePing() {
+    if (!homePingCanRun() || homePingInFlight || homePingTimer !== null) return;
+    homePingTimer = setTimeout(() => {
+      homePingTimer = null;
+      runHomePingCycle();
+    }, HOME_PING_INTERVAL);
   }
-  async function probeNetworkPing(options = {}) {
-    if (!R.on || useDemo || netPingBusy || heavyScanActive) return false;
-    netPingBusy = true;
-    try {
-      let result = await runRouterPing(pingPrefs.target || '8.8.8.8', options.count || 2);
-      let target = pingPrefs.target || '8.8.8.8';
-      if (result.lossPct === 100 && pingPrefs.autoFallback && target !== '1.1.1.1') {
-        const alternate = await runRouterPing('1.1.1.1', options.count || 2);
-        if (alternate.received > 0 || alternate.avgMs !== null) { result = alternate; target = '1.1.1.1'; }
+  function recordHomePingFailure(noReply, message) {
+    if (noReply) {
+      homePingFailures = 0;
+      netPing = { ms: null, status: 'timeout', at: Date.now(), errorText: '' };
+      pingHistory.push(null);
+    } else {
+      homePingFailures++;
+      if (homePingFailures >= 2) {
+        netPing = { ms: null, status: 'timeout', at: Date.now(), errorText: message || 'تعذّر الاتصال بالراوتر' };
+        pingHistory.push(null);
+      } else {
+        netPing = { ...netPing, errorText: message || 'تعذّر الاتصال مؤقتاً' };
       }
-      if (result.received > 0 && result.avgMs !== null) {
-        netPing = { ...result, ms: result.avgMs, status: result.lossPct > 0 ? 'loss' : 'ok', target, at: Date.now() };
-        pingHistory.push(result.avgMs); if (pingHistory.length > 10) pingHistory.shift();
-      } else netPing = { ...result, ms: null, status: 'timeout', target, at: Date.now() };
+    }
+    if (pingHistory.length > 12) pingHistory.shift();
+  }
+  async function runHomePingCycle() {
+    if (!homePingCanRun() || homePingInFlight) return;
+    homePingInFlight = true;
+    try {
+      const raw = await api('POST', 'ping', { address: '8.8.8.8', count: '1' });
+      const rows = pingRows(raw);
+      let received = null, rtt = null, explicitZero = false;
+      for (const row of rows) {
+        if (!row || typeof row !== 'object') continue;
+        const receivedRaw = row.received ?? row['received-count'] ?? row['packets-received'];
+        if (receivedRaw !== undefined && receivedRaw !== null && receivedRaw !== '') {
+          const n = Number(receivedRaw);
+          if (Number.isFinite(n)) {
+            received = n;
+            if (n === 0) explicitZero = true;
+          }
+        }
+        const parsed = parseRouterOsRttMs(row.time) ??
+          parseRouterOsRttMs(row['avg-rtt']) ??
+          parseRouterOsRttMs(row['min-rtt']) ??
+          parseRouterOsRttMs(row['max-rtt']);
+        if (parsed !== null && Number.isFinite(parsed)) rtt = parsed;
+      }
+      if (explicitZero || (received === null && rtt === null) || (received !== null && received <= 0)) {
+        recordHomePingFailure(true);
+      } else if (rtt !== null && (received === null || received > 0)) {
+        homePingFailures = 0;
+        netPing = { ms: rtt, status: 'ok', at: Date.now(), errorText: '' };
+        pingHistory.push(rtt);
+        if (pingHistory.length > 12) pingHistory.shift();
+      } else {
+        recordHomePingFailure(true);
+      }
     } catch (error) {
-      const kind = pingErrorKind(error);
-      if (kind === 'permission') netPing = { ...netPing, status: 'permission', at: Date.now(), errorText: 'فعّل صلاحية test في مجموعة مستخدم الراوتر' };
-      else if (kind === 'connection') netPing = { ...netPing, status: 'connection', at: Date.now(), errorText: 'انتهت مهلة الاتصال بالراوتر — جاري إعادة المحاولة' };
-      else netPing = { ...netPing, status: 'error', at: Date.now(), errorText: 'تعذّر تنفيذ فحص البنج — تحقق من إعدادات الراوتر' };
-    } finally { netPingBusy = false; if (pg === 'home') paintNetworkPing(); }
-    return true;
+      const message = String(error && error.message || error || '');
+      recordHomePingFailure(false, /permission|not permitted|denied/i.test(message)
+        ? 'لا توجد صلاحية لتنفيذ فحص Ping'
+        : 'تعذّر الاتصال بالراوتر — إعادة المحاولة');
+      if (homePingFailures === 1) toast('تعذّر الاتصال بالراوتر مؤقتاً — جارٍ إعادة المحاولة');
+      if (homePingFailures >= 2) toast('انقطع الاتصال بالراوتر — لا يوجد رد');
+    } finally {
+      homePingInFlight = false;
+      if (pg === 'home') paintNetworkPing();
+      scheduleHomePing();
+    }
+  }
+  function startHomePingLoop() {
+    if (!homePingCanRun() || homePingInFlight || homePingTimer !== null) return;
+    runHomePingCycle();
   }
   function paintNetworkPing() {
-    const card = $('.ping-card'), age = Date.now() - (netPing.at || 0);
-    const stale = netPing.status === 'connection' && netPing.ms !== null && age < 12000;
-    const state = stale ? 'انقطع الاتصال' : netPing.status === 'permission' ? 'فعّل صلاحية test' :
-      netPing.status === 'connection' ? 'انقطع الاتصال' : netPing.status === 'timeout' ? 'لا يوجد رد' :
-      netPing.status === 'loss' ? 'فقد ' + Math.round(netPing.lossPct || 0) + '%' :
-      netPing.status === 'ok' ? (netPing.lossPct > 0 ? 'فقد ' + Math.round(netPing.lossPct) + '%' : netPing.ms <= 45 ? 'ممتاز' : netPing.ms <= 95 ? 'جيد' : 'مرتفع') : 'جار القياس';
-    T('vlb', 'بنج ' + (netPing.target || pingPrefs.target || '8.8.8.8'));
-    T('volt', netPing.ms !== null && (netPing.status === 'ok' || netPing.status === 'loss' || stale) ? Math.round(netPing.ms) : '--');
+    const card = $('.ping-card');
+    const ms = netPing.ms;
+    const state = netPing.status === 'timeout' ? 'لا يوجد رد' :
+      netPing.status === 'ok' ? (ms <= 45 ? 'ممتاز' : ms <= 95 ? 'جيد' : 'مرتفع') : 'جار القياس';
+    T('vlb', 'بنج 8.8.8.8');
+    T('volt', ms !== null && Number.isFinite(ms) ? Math.round(ms) : '--');
     T('pingstate', state);
     if (card) {
-      card.classList.toggle('ping-good', netPing.status === 'ok' && netPing.lossPct === 0 && netPing.ms <= 45);
-      card.classList.toggle('ping-warn', netPing.status === 'ok' && netPing.lossPct === 0 && netPing.ms > 45 && netPing.ms <= 95);
-      card.classList.toggle('ping-bad', !stale && (netPing.status === 'loss' || netPing.status === 'timeout' || netPing.status === 'permission' || netPing.status === 'connection' || netPing.ms > 95));
-      card.classList.toggle('ping-stale', stale);
+      card.classList.toggle('ping-good', ms !== null && ms <= 45 && netPing.status === 'ok');
+      card.classList.toggle('ping-warn', ms !== null && ms > 45 && ms <= 95 && netPing.status === 'ok');
+      card.classList.toggle('ping-bad', netPing.status === 'timeout' || (ms !== null && ms > 95));
+      card.classList.remove('ping-stale');
+    }
+    const dot = $('.ping-live-dot');
+    if (dot) {
+      dot.classList.remove('ping-tick');
+      void dot.offsetWidth;
+      dot.classList.add('ping-tick');
     }
     const svg = $('#ping-spark');
     if (svg) {
-      const values = pingHistory.slice(-10); let path = 'M0 11 L100 11';
-      if (values.length > 1) {
-        const min = Math.min(...values), max = Math.max(...values), range = Math.max(1, max - min);
-        path = values.map((v, idx) => (idx ? 'L' : 'M') + (idx * 100 / (values.length - 1)).toFixed(1) + ' ' + (19 - ((v - min) / range) * 14).toFixed(1)).join(' ');
-      }
-      svg.innerHTML = '<path d="' + path + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>';
+      const values = pingHistory.slice(-12);
+      const valid = values.filter(v => Number.isFinite(v));
+      const min = valid.length ? Math.min(...valid) : 0;
+      const max = valid.length ? Math.max(...valid) : 1;
+      const range = Math.max(1, max - min);
+      let path = '';
+      values.forEach((v, i) => {
+        if (!Number.isFinite(v)) return;
+        const x = (i * 100 / Math.max(1, values.length - 1)).toFixed(1);
+        const y = (19 - ((v - min) / range) * 14).toFixed(1);
+        path += (path && Number.isFinite(values[i - 1]) ? ' L' : ' M') + x + ' ' + y;
+      });
+      svg.innerHTML = '<path d="' + (path || 'M0 11 L100 11') + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>';
     }
-  }
-  function openPingSettings() {
-    if (!R.on || useDemo) { toast('اتصل بالراوتر الحقيقي أولاً'); return; }
-    buzz();
-    const draw = (tables, interfaces) => {
-      const tableOptions = ['<option value="main">افتراضي — main</option>'].concat(tables.filter(x => x.name && x.name !== 'main').map(x => '<option value="' + esc(x.name) + '">' + esc(x.name) + '</option>'));
-      const ifaceOptions = ['<option value="">تلقائي حسب التوجيه</option>'].concat(interfaces.filter(x => x.name).map(x => '<option value="' + esc(x.name) + '">' + esc(x.name) + '</option>'));
-      sheet('<div class="ping-sheet" dir="rtl"><div class="ping-sheet-grip"></div><h2>إعدادات البنج</h2><p>اختر وجهة القياس ومسار الخروج</p>' +
-        '<label>عنوان الفحص</label><select class="in" id="ping-target"><option value="8.8.8.8">8.8.8.8</option><option value="1.1.1.1">1.1.1.1</option><option value="9.9.9.9">9.9.9.9</option><option value="custom">عنوان مخصص</option></select>' +
-        '<input class="in" id="ping-custom" inputmode="decimal" placeholder="اكتب عنواناً مخصصاً" style="display:none">' +
-        '<label>جدول التوجيه</label><select class="in" id="ping-table">' + tableOptions.join('') + '</select>' +
-        '<label>منفذ الخروج (اختياري)</label><select class="in" id="ping-interface">' + ifaceOptions.join('') + '</select>' +
-        '<label class="ping-check"><input type="checkbox" id="ping-fallback"> التحقق التلقائي بعنوان بديل عند فقد كامل الحزم</label>' +
-        '<button class="bt pr" data-a="ping-save">حفظ الإعدادات</button><button class="bt" data-a="ping-now">فحص فوري (5 نبضات)</button><button class="bt" data-a="close">إغلاق</button></div>');
-      $('#ping-target').value = ['8.8.8.8','1.1.1.1','9.9.9.9'].includes(pingPrefs.target) ? pingPrefs.target : 'custom';
-      $('#ping-custom').style.display = $('#ping-target').value === 'custom' ? 'block' : 'none';
-      if ($('#ping-target').value === 'custom') $('#ping-custom').value = pingPrefs.target;
-      $('#ping-table').value = pingPrefs.routingTable || 'main';
-      $('#ping-interface').value = pingPrefs.interface || '';
-      $('#ping-fallback').checked = pingPrefs.autoFallback !== false;
-      $('#ping-target').onchange = () => { $('#ping-custom').style.display = $('#ping-target').value === 'custom' ? 'block' : 'none'; };
-    };
-    Promise.all([api('GET', 'routing/table').catch(() => []), api('GET', 'interface').catch(() => R.ifs || [])])
-      .then(([tables, interfaces]) => draw(pingRows(tables), pingRows(interfaces))).catch(() => draw([], R.ifs || []));
-  }
-  async function savePingSettings() {
-    const selected = $('#ping-target').value, custom = ($('#ping-custom').value || '').trim();
-    const target = selected === 'custom' ? custom : selected;
-    if (!/^(?:\d{1,3}\.){3}\d{1,3}$/.test(target) || target.split('.').some(x => +x > 255)) { toast('أدخل عنوان IPv4 صحيحاً'); return false; }
-    pingPrefs = { target, routingTable: $('#ping-table').value || 'main', interface: $('#ping-interface').value || '', autoFallback: $('#ping-fallback').checked };
-    savePingPrefs(); toast('تم حفظ إعدادات البنج'); await probeNetworkPing({ count: 2 }); return true;
-  }
-  async function runImmediatePing() {
-    if (heavyScanActive) { toast('انتظر حتى ينتهي فاحص الشبكة'); return; }
-    if (netPingBusy) { toast('الفحص السابق ما زال جارياً'); return; }
-    netPingBusy = true;
-    const target = pingPrefs.target || '8.8.8.8';
-    try {
-      const result = await runRouterPing(target, 5, { ...pingPrefs });
-      netPing = { ...result, ms: result.avgMs, status: result.received > 0 ? (result.lossPct > 0 ? 'loss' : 'ok') : 'timeout', target, at: Date.now() };
-      if (result.avgMs !== null) { pingHistory.push(result.avgMs); if (pingHistory.length > 10) pingHistory.shift(); }
-    } catch (error) {
-      const kind = pingErrorKind(error);
-      netPing = { ...netPing, status: kind === 'permission' ? 'permission' : kind === 'connection' ? 'connection' : 'error', at: Date.now() };
-    } finally { netPingBusy = false; if (pg === 'home') paintNetworkPing(); }
-    toast(netPing.status === 'ok' ? 'اكتمل فحص النبضات الخمس' : netPing.status === 'permission' ? 'فعّل صلاحية test' : 'اكتمل الفحص دون استجابة كاملة');
-    paintNetworkPing();
   }
 
   function paintHome() {
@@ -793,7 +784,8 @@
   async function runQuickScan() {
     const el=$('#scan'); if(!el||el.classList.contains('scan'))return;
     if(useDemo||!NA||!R.on){sheet('<h2>فاحص الشبكة الذكي</h2><div class="al warn">اتصل براوتر حقيقي أولاً. لا تُعرض نتائج افتراضية.</div><button class="bt pr" data-a="close">إغلاق</button>');return;}
-    novaScanStop=false; heavyScanActive=true; el.classList.add('scan'); buzz();
+    novaScanStop=false; heavyScanActive=true; stopHomePingLoop(); el.classList.add('scan'); buzz();
+    while (homePingInFlight) await sleep(40);
     const phases=['المنافذ والكوابل','الإنترنت وخوادم الأسماء','الشبكة الداخلية والتعارضات','استقرار البرودباند والمشتركون','الضغط وتشبع الاتصالات','العتاد والتغذية الكهربائية','الأمان والحماية'];
     const findings=[],unavailable=[],done=[];
     const rows=v=>Array.isArray(v)?v:(v&&typeof v==='object'?[v]:[]);
@@ -895,7 +887,7 @@
       if(novaScanStop)toast('تم إيقاف الفحص؛ عُرضت النتائج التي اكتملت فقط');else toast('اكتمل فحص الشبكة');
       render();audit('اكتمل فحص الشبكة: '+findings.length+' نتيجة');
     }catch(e){const phaseLabel=$('#ndphase');if(phaseLabel)phaseLabel.textContent='توقف الفحص';toast(e.message||'توقف الفحص');}
-    finally{el.classList.remove('scan');heavyScanActive=false;T('sttl','البحث عن المشاكل');}
+    finally{el.classList.remove('scan');heavyScanActive=false;T('sttl','البحث عن المشاكل');if(pg==='home')startHomePingLoop();}
   }
   function stopNovaScan(){novaScanStop=true;toast('سيتم إيقاف الفحص بعد انتهاء الطلب الجاري');}
 
@@ -962,7 +954,7 @@
         </div>
         <div class="bento-col">
           <div class="row-top">
-            <div class="card volt-card ping-card rv" data-a="ping-open" role="button" tabindex="0" aria-label="إعدادات البنج"><div class="ping-head"><span id="vlb">بنج 8.8.8.8</span><i class="ping-live-dot"></i></div><div class="ping-value"><b id="volt">--</b><small>مللي ث</small></div><span id="pingstate" class="ping-state">جار القياس</span><svg class="ping-spark" id="ping-spark" viewBox="0 0 100 22" preserveAspectRatio="none" aria-hidden="true"><path d="M0 11 L100 11"/></svg></div>
+            <div class="card volt-card ping-card rv ping-bad" aria-label="بنج 8.8.8.8 مباشر" aria-live="polite"><div class="ping-head"><span id="vlb">بنج 8.8.8.8</span><i class="ping-live-dot"></i></div><div class="ping-value"><b id="volt">--</b><small>مللي ث</small></div><span id="pingstate" class="ping-state">جار القياس</span><svg class="ping-spark" id="ping-spark" viewBox="0 0 100 22" preserveAspectRatio="none" aria-hidden="true"><path d="M0 11 L100 11"/></svg></div>
             <div class="card temp-card rv" data-a="sysinfo"><b id="temp">—</b><span>مئوية</span></div>
           </div>
           <div class="card speed-card rv" data-a="trf"><svg class="spark" id="s2" viewBox="0 0 100 30" preserveAspectRatio="none"></svg><span id="spif">سرعة النت</span><div class="main-speed"><span id="dn">0.0</span><small>م/ثا</small></div><div class="up-speed">${ic('up')}<span id="up">0.0</span>&nbsp;م/ثا</div></div>
@@ -1523,7 +1515,7 @@
     if (pg === 'home') {
       $('#app').innerHTML = homeHTML();
       document.querySelectorAll('.rv').forEach(e => e.classList.remove('rv'));
-      paintHome(); clockTick();
+      paintHome(); clockTick(); startHomePingLoop();
       return;
     }
     $('#app').innerHTML = '<div class="pg">' + (err && pg != 'rt' ? `<div class="al bad">${ic('warn')} ${esc(err)}</div>` : '') + (map[pg] ? map[pg]() : '') + '</div>';
@@ -1541,6 +1533,7 @@
   }
 
   function go(p) {
+    if (p !== 'home') stopHomePingLoop();
     buzz(); SEL.clear(); pg = p; F = 'all'; q = ''; lim = 60;
     window.scrollTo(0, 0); render();
     if (LD[p]) LD[p]();
@@ -1888,9 +1881,6 @@
     }
 
     /* Home Speed / WAN / SysInfo */
-    if (a == 'ping-open') { openPingSettings(); return; }
-    if (a == 'ping-save') { await savePingSettings(); return; }
-    if (a == 'ping-now') { await runImmediatePing(); return; }
     if (a == 'wan') { sheet(`<h2>اختر خط السحب (WAN)</h2>` + R.ifs.filter(i => i.type != 'pppoe-in').map(i => `<button class="bt ${i.name == wanOf().name ? 'pr' : ''}" data-a="setwan" data-v="${esc(i.name)}">${esc(i.name)} (${i.running == 'true' ? 'متصل' : 'مفصول'})</button>`).join('')); return; }
     if (a == 'setwan') { C.wan = btn.dataset.v; sv(); close(); H2.fill(0); HR.fill(0); HT.fill(0); if (pushActive && !useDemo) startPushStreams(); else await poll(); paintHome(); toast('المنفذ: ' + C.wan); return; }
     if (a == 'spd') {
@@ -2313,7 +2303,10 @@
 
   setInterval(() => { if (!document.hidden) poll(false); }, 3000);
   setInterval(() => { if (!document.hidden && pg === 'ppp' && R.on) pollPppTrafficRest(); }, 1000);
-  setInterval(() => { if (!document.hidden && R.on && !netPingBusy && !heavyScanActive && pg === 'home') probeNetworkPing({ count: 2 }); }, 6000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') startHomePingLoop();
+    else stopHomePingLoop();
+  });
   setInterval(() => { if (!document.hidden) slow(); }, 18000);
   setInterval(clockTick, 1000);
 
