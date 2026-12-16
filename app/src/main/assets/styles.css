@@ -1205,3 +1205,5 @@ body[data-theme="daylight"] .ping-card{color:#f0fff8;box-shadow:0 8px 20px rgba(
 @media(max-width:370px){.nb-device{grid-template-columns:50px minmax(0,1fr) 26px;gap:7px;padding:9px}.nb-art{width:49px;height:49px}.nb-art svg{width:45px;height:45px}.nb-info>b{font-size:12px}}
 body[data-theme="daylight"] .nb-device{background:linear-gradient(145deg,#fff,#f1f4f8)}body[data-theme="daylight"] .nb-info>b{color:#17202b}body[data-theme="daylight"] .nb-bottom-tabs{background:#f8fafcf5}
 
+
+.nb-extras{display:flex;align-items:end;gap:7px;flex-wrap:wrap;margin:0 0 12px;padding:10px;border:1px solid #c9a65a25;border-radius:14px;background:#ffffff05}.nb-extras>label{display:grid;gap:4px;flex:1;min-width:145px;font-size:9px;color:#d9b66d;font-weight:850}.nb-extras .in{height:36px;min-height:36px;margin:0;font-size:10px}.nb-open-options{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:4px 0 9px}.nb-open-options .in{margin:0;min-width:0;height:40px;min-height:40px;font-size:11px}
