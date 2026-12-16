@@ -206,10 +206,6 @@
         }
         if (pg === 'ppp') paintPppLive();
         const nowT = Date.now(); if (pg === 'home' && !shOn() && !touchActive && nowT - lastScrollTs > 700 && nowT - lastTrafficPaint > 900) { lastTrafficPaint = nowT; paintTrafficOnly(); }
-      } else if (streamId === 'ppp_traffic') {
-        const target = pppTrafficTargets().find(x => x.iface === String(d.name || ''));
-        if (target) pppTraffic[target.user] = { rx: Math.max(0, +d['rx-bits-per-second'] || 0), tx: Math.max(0, +d['tx-bits-per-second'] || 0), at: Date.now() };
-        schedulePppTrafficPaint();
       } else if (streamId === 'ppp_active') {
         const id = d['.id'];
         if (!id) return;
@@ -251,14 +247,8 @@
       .filter(x => x.user && R.sec.some(s => s.name === x.user));
   }
   function syncPppTrafficStream() {
-    if (!NA || !NA.subscribeStream || !pushActive || useDemo) return;
-    const targets = pppTrafficTargets();
-    const names = targets.map(x => x.iface).join(',');
-    if (names === pppTrafficNames) return;
-    NA.unsubscribeStream('ppp_traffic');
-    pppTrafficNames = names;
-    if (!names) return;
-    NA.subscribeStream('ppp_traffic', JSON.stringify(['/interface/monitor-traffic', '=interface=' + names, '=.proplist=name,rx-bits-per-second,tx-bits-per-second']));
+    if (NA && NA.unsubscribeStream) NA.unsubscribeStream('ppp_traffic');
+    pppTrafficNames = '';
   }
   function applyPppTrafficRows(rows) {
     const targets = pppTrafficTargets();
@@ -269,11 +259,15 @@
     schedulePppTrafficPaint();
   }
   async function pollPppTrafficRest() {
-    if (pppTrafficBusy || !R.on || pg !== 'ppp' || pushActive || useDemo) return;
+    if (pppTrafficBusy || !R.on || pg !== 'ppp' || useDemo) return;
     const targets = pppTrafficTargets(); if (!targets.length) return;
     pppTrafficBusy = true;
-    try { applyPppTrafficRows(await api('POST', 'interface/monitor-traffic', { interface: targets.map(x => x.iface).join(','), once: '' })); }
-    catch (_) {} finally { pppTrafficBusy = false; }
+    try {
+      const rows = await api('POST', 'interface/monitor-traffic', { interface: targets.map(x => x.iface).join(','), once: '' });
+      if (Array.isArray(rows) && rows.length) applyPppTrafficRows(rows);
+    } catch (_) {
+      // Keep the last valid sample; transient router/API delays must not zero the gauge.
+    } finally { pppTrafficBusy = false; }
   }
   function schedulePppTrafficPaint() {
     if (pppTrafficPaintQueued || pg !== 'ppp') return;
@@ -2037,7 +2031,7 @@
   setTimeout(() => { $('#splash').classList.add('out'); showLockScreen(); }, 520);
 
   setInterval(() => { if (!document.hidden) poll(false); }, 3000);
-  setInterval(() => { if (!document.hidden && pg === 'ppp' && R.on && !pushActive) pollPppTrafficRest(); }, 500);
+  setInterval(() => { if (!document.hidden && pg === 'ppp' && R.on) pollPppTrafficRest(); }, 1000);
   setInterval(() => { if (!document.hidden && R.on && !netPingBusy) probeNetworkPing(); }, 1200);
   setInterval(() => { if (!document.hidden) slow(); }, 18000);
   setInterval(clockTick, 1000);
