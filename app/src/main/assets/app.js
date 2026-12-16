@@ -241,10 +241,22 @@
     });
   };
 
+  function pppInterfaceUser(value) {
+    const name = String(value || '').replace(/^</, '').replace(/>$/, '');
+    const match = name.match(/^(?:pppoe-in|pppoe-out|pppoe)-(.+)$/i);
+    return match ? match[1] : '';
+  }
   function pppTrafficTargets() {
-    return R.ifs.filter(i => i.name && /^<[^>]+>$/.test(i.name))
-      .map(i => ({ iface: i.name, user: i.name.replace(/^<[^-]+-/, '').replace(/>$/, '') }))
-      .filter(x => x.user && R.sec.some(s => s.name === x.user));
+    const active = new Set(R.act.map(x => x.name));
+    return R.ifs.map(i => ({ iface: i.name, user: pppInterfaceUser(i.name) }))
+      .filter(x => x.iface && x.user && active.has(x.user) && R.sec.some(s => s.name === x.user));
+  }
+  function subscriberTraffic(user) {
+    const live = pppTraffic[user], fresh = live && Date.now() - live.at < 5000;
+    if (fresh && (live.rx > 0 || live.tx > 0)) return live;
+    const iface = R.ifs.find(i => pppInterfaceUser(i.name) === user);
+    if (iface) return { rx: Math.max(0, +iface.rx || 0), tx: Math.max(0, +iface.tx || 0), at: Date.now() };
+    return fresh ? live : null;
   }
   function syncPppTrafficStream() {
     if (NA && NA.unsubscribeStream) NA.unsubscribeStream('ppp_traffic');
@@ -252,8 +264,9 @@
   }
   function applyPppTrafficRows(rows) {
     const targets = pppTrafficTargets();
-    (Array.isArray(rows) ? rows : []).forEach(d => {
-      const target = targets.find(x => x.iface === String(d.name || ''));
+    const list = Array.isArray(rows) ? rows : (rows && typeof rows === 'object' ? [rows] : []);
+    list.forEach(d => {
+      const target = targets.find(x => x.iface === String(d.name || '')) || targets.find(x => pppInterfaceUser(d.name) === x.user);
       if (target) pppTraffic[target.user] = { rx: Math.max(0, +d['rx-bits-per-second'] || 0), tx: Math.max(0, +d['tx-bits-per-second'] || 0), at: Date.now() };
     });
     schedulePppTrafficPaint();
@@ -280,7 +293,7 @@
     document.querySelectorAll('.subscriber-card[data-user]').forEach(card => {
       const name = card.dataset.user, secret = R.sec.find(x => x.name === name), session = active.get(name);
       if (!secret) return;
-      const traffic = pppTraffic[name], rx = traffic ? traffic.rx : 0, tx = traffic ? traffic.tx : 0;
+      const traffic = subscriberTraffic(name), rx = traffic ? traffic.rx : 0, tx = traffic ? traffic.tx : 0;
       const connected = !!session && secret.disabled !== 'true';
       const speeds = card.querySelector('.sub-speeds');
       if (speeds) speeds.innerHTML = connected ? '<span>↓ ' + (tx/1e6).toFixed(2) + ' Mbps</span><span>↑ ' + (rx/1e6).toFixed(2) + ' Mbps</span><small>تنزيل / رفع • مباشر من الراوتر</small>' : '';
@@ -825,10 +838,9 @@
 
   const isPaid = x => /(?:^|\s)#paid(?:\s|$)/i.test(String(x.comment || ''));
   function pRows() {
-    const on=new Map(R.act.map(x=>[x.name,x])),td=today(),d3=addd(td,3),term=q.toLowerCase(),RT={};
-    R.ifs.forEach(i=>{if(i.name&&i.name[0]=='<')RT[i.name.replace(/^<[a-z0-9]+-/,'').replace(/>$/,'')]=i;});
+    const on=new Map(R.act.map(x=>[x.name,x])),td=today(),d3=addd(td,3),term=q.toLowerCase();
     const SORT={exp:(a,b)=>(a.e||'9').localeCompare(b.e||'9'),name:(a,b)=>a.x.name.localeCompare(b.x.name),on:(a,b)=>(!!b.a-!!a.a)||a.x.name.localeCompare(b.x.name),rate:(a,b)=>((b.r?(b.r.tx||0)+(b.r.rx||0):-1)-(a.r?(a.r.tx||0)+(a.r.rx||0):-1))};
-    const L=R.sec.map(x=>({x,e:exp(x),a:on.get(x.name),d:+C.debt[x.name]||0,r:pppTraffic[x.name]||RT[x.name],tower:(String(x.comment||'').match(/(?:^|\s)#tower=([^;#]+)/i)||[])[1]||''})).filter(o=>(!towerFilter||o.tower===towerFilter)&&(F=='all'||(F=='on'&&!!o.a&&o.x.disabled!=='true')||(F=='idle'&&!o.a&&o.x.disabled!=='true')||(F=='exp'&&o.e&&o.e<td)||(F=='soon'&&o.e&&o.e>=td&&o.e<=d3)||(F=='debt'&&o.d>0)||(F=='off'&&o.x.disabled=='true'))&&(!term||(o.x.name+' '+(o.x.comment||'')+' '+(C.ph[o.x.name]||'')+' '+(o.x.profile||'')).toLowerCase().includes(term))).sort(SORT[so]||SORT.exp);
+    const L=R.sec.map(x=>({x,e:exp(x),a:on.get(x.name),d:+C.debt[x.name]||0,r:subscriberTraffic(x.name),tower:(String(x.comment||'').match(/(?:^|\s)#tower=([^;#]+)/i)||[])[1]||''})).filter(o=>(!towerFilter||o.tower===towerFilter)&&(F=='all'||(F=='on'&&!!o.a&&o.x.disabled!=='true')||(F=='idle'&&!o.a&&o.x.disabled!=='true')||(F=='exp'&&o.e&&o.e<td)||(F=='soon'&&o.e&&o.e>=td&&o.e<=d3)||(F=='debt'&&o.d>0)||(F=='off'&&o.x.disabled=='true'))&&(!term||(o.x.name+' '+(o.x.comment||'')+' '+(C.ph[o.x.name]||'')+' '+(o.x.profile||'')).toLowerCase().includes(term))).sort(SORT[so]||SORT.exp);
     const html = L.map(({x,e,a,d,r})=>{
       const c=x.disabled=='true'?'o':a?'g':'r',ex=e&&e<td,rx=a&&r?(+r.rx||0):0,tx=a&&r?(+r.tx||0):0,paid=isPaid(x);
       return `<div class="pc subscriber-card nova-sub-card ${c} ${SEL.has(x['.id'])?'sel':''}" data-a="prow" data-id="${esc(x['.id'])}" data-user="${esc(x.name)}">
@@ -1389,37 +1401,46 @@
   async function openLatencyCheck(host,name){
     if(!host){toast('المشترك غير متصل أو لا يملك عنوان IP');return;}
     pulseLive=false;pulseSeq++;
-    let samples=[],busyPing=false,sizeBytes=64,mode='quick',internetResult=null,internetChecked=false;
-    const stats=arr=>{const v=arr.filter(x=>x!==null),avg=v.length?v.reduce((x,y)=>x+y,0)/v.length:null;return{v,avg,min:v.length?Math.min(...v):null,max:v.length?Math.max(...v):null,jitter:v.length>1?v.slice(1).reduce((x,y,i)=>x+Math.abs(y-v[i]),0)/(v.length-1):null,loss:arr.length?Math.round((arr.length-v.length)/arr.length*100):0};};
-    const fmt=v=>v===null?'—':v.toFixed(1)+' مللي ثانية';
-    const report=()=>{const st=stats(samples);return 'تقرير مختبر زمن الاستجابة\nالمشترك: '+(name||'غير محدد')+'\nالعنوان: '+host+'\nمتوسط الاستجابة: '+fmt(st.avg)+'\nأقل زمن: '+fmt(st.min)+'\nأعلى زمن: '+fmt(st.max)+'\nالتذبذب: '+fmt(st.jitter)+'\nفقد الحزم: '+st.loss+'%\nفحص الإنترنت المرجعي: '+(!internetChecked?'لم يُفحص':internetResult===null?'لا توجد استجابة':fmt(internetResult))+'\nحجم الحزمة: '+sizeBytes+' بايت';};
-    const draw=running=>{
-      const st=stats(samples),detailsOpen=!!document.querySelector('.pulse-more[open]');
-      const status=!samples.length?(running?'جارٍ الاتصال بالمشترك…':'جاهز للفحص'):st.v.length===0?'لا توجد استجابة من المشترك':st.loss>0?'يوجد فقد في الحزم بنسبة '+st.loss+'%':st.jitter>20?'الاتصال متذبذب ويحتاج إلى متابعة':st.avg<=40?'الاتصال سريع ومستقر':st.avg<=100?'الاتصال مقبول، ويمكن مراقبته':'زمن الاستجابة مرتفع';
-      const level=st.v.length===0&&samples.length?'bad':st.loss>0?'warn':st.avg!==null&&st.avg<=40?'good':st.avg!==null&&st.avg<=100?'normal':'warn';
-      const tone=level==='good'?'#10B981':level==='bad'?'#EF4444':level==='warn'?'#F59E0B':'#64748B';
-      const bars=samples.map((v,i)=>{if(v===null)return '<div class="pulse-bar lost" title="المحاولة '+(i+1)+': لم تصل استجابة"><i></i><small>فقد</small></div>';const max=Math.max(100,...st.v),h=Math.max(9,Math.round(v/max*58));const col=v<=40?'#10B981':v<=100?'#F59E0B':'#EF4444';return '<div class="pulse-bar" title="المحاولة '+(i+1)+': '+v.toFixed(1)+' مللي ثانية"><i style="height:'+h+'px;background:'+col+'"></i><small>'+(i+1)+'</small></div>';}).join('');
-      const phase=mode==='live'?'قياس مباشر • '+samples.length+' عينة':samples.length+' من 6 محاولات';
-      sheet('<div class="pulse-simple" dir="rtl">'+
-      '<header class="pulse-simple-head"><div><span class="pulse-kicker">تشخيص اتصال المشترك</span><h2>زمن الاستجابة</h2><p>'+esc(name||'مشترك الشبكة')+'</p></div><bdi class="pulse-ip" dir="ltr">'+esc(host)+'</bdi></header>'+
-      '<section class="pulse-main-result '+level+'"><small>متوسط زمن الاستجابة</small><div class="pulse-main-number">'+(st.avg===null?'—':st.avg.toFixed(1))+'<span>مللي ثانية</span></div><b>'+esc(status)+'</b><i class="pulse-result-dot" style="--pulse-tone:'+tone+'"></i></section>'+
-      '<div class="pulse-quick-stats"><div><small>أقل زمن</small><b>'+fmt(st.min)+'</b></div><div><small>أعلى زمن</small><b>'+fmt(st.max)+'</b></div><div><small>فقد الحزم</small><b class="'+(st.loss?'text-bad':'')+'">'+st.loss+'%</b></div></div>'+
-      '<section class="pulse-chart-simple"><div class="pulse-chart-title"><b>نتائج المحاولات</b><small>'+esc(phase)+(running?' • جارٍ الفحص':'')+'</small></div><div class="pulse-bars-simple">'+(bars||'<span>سيظهر الرسم بعد بدء الفحص</span>')+'</div><div class="pulse-chart-foot"><span><i class="good"></i> استجابة</span><span><i class="lost"></i> لا يوجد رد</span></div></section>'+
-      '<div class="pulse-primary-actions"><button class="bt pr" data-a="ppingagain" '+(running?'disabled':'')+'>'+ (running?'جارٍ الفحص…':'إعادة الفحص')+'</button><button class="bt" data-a="ppinglive">'+(pulseLive?'إيقاف القياس المباشر':'قياس مباشر')+'</button></div>'+
-      '<details class="pulse-more" '+(detailsOpen?'open':'')+'><summary>تفاصيل وشرح النتائج <span>＋</span></summary><div class="pulse-more-content">'+
-      '<div class="pulse-detail-grid"><div><small>تذبذب الاستجابة</small><b>'+fmt(st.jitter)+'</b></div><div><small>حجم الحزمة</small><b>'+sizeBytes+' بايت</b></div><div><small>فحص الإنترنت المرجعي</small><b>'+(internetResult===null?'لم يُفحص':fmt(internetResult))+'</b></div></div>'+
-      '<div class="pulse-help"><b>كيف تقرأ النتيجة؟</b><p><strong>متوسط الاستجابة:</strong> الوقت الذي تستغرقه الحزمة للذهاب إلى المشترك وعودة الرد. الأقل أفضل عادةً.</p><p><strong>التذبذب:</strong> اختلاف زمن الاستجابة بين المحاولات. ارتفاعه يعني أن الاتصال غير ثابت.</p><p><strong>فقد الحزم:</strong> محاولات لم يصل عنها رد. قد يكون السبب انقطاعًا أو حجب ICMP أو ازدحامًا.</p><p><strong>تنبيه:</strong> الفحص ينطلق من الراوتر، وليس من الهاتف. وعدم الرد لا يثبت وحده أن المشترك مفصول؛ فقد يمنع جهازه أو الجدار الناري رسائل الاختبار.</p></div>'+
-      '<div class="pulse-secondary-actions"><button class="bt" data-a="ppinginternetlab" '+(internetResult!==null?'disabled':'')+'>فحص الإنترنت للمقارنة</button><button class="bt" data-a="ppingsize" data-size="64" '+(running||sizeBytes===64?'disabled':'')+'>حزمة قياسية 64 بايت</button><button class="bt" data-a="ppingsize" data-size="1400" '+(running||sizeBytes===1400?'disabled':'')+'>حزمة كبيرة 1400 بايت</button></div>'+
-      '<button class="bt pulse-copy" data-a="ppingcopy" data-host="'+esc(host)+'" data-name="'+esc(name||'')+'" data-report="'+esc(report())+'">نسخ تقرير الفحص</button></div></details></div>');
+    let liveValue=null,internetValue=null,internetBusy=false,liveToken=0;
+    const fmt=v=>v===null?'—':v.toFixed(1)+' ms';
+    const one=async target=>{
+      try{
+        const result=await api('POST','ping',{address:target,count:'1',size:'64'});
+        const row=Array.isArray(result)?result.find(x=>x.time||x.status)||result[0]:result;
+        return pingMs(row);
+      }catch(_){return null;}
     };
-    const one=async(target)=>{try{const r=await api('POST','ping',{address:target,count:'1',size:String(sizeBytes)});const row=Array.isArray(r)?r.find(x=>x.time||x.status)||r[0]:r;return pingMs(row);}catch(_){return null;}};
-    const quick=async()=>{if(busyPing)return;const token=++pulseSeq;busyPing=true;pulseLive=false;mode='quick';samples=[];internetResult=null;draw(true);for(let i=0;i<6&&token===pulseSeq;i++){samples.push(await one(host));if(token!==pulseSeq)break;draw(i<5);}if(token===pulseSeq){busyPing=false;draw(false);}};
-    const live=async()=>{if(busyPing)return;const token=++pulseSeq;pulseLive=true;mode='live';busyPing=true;draw(true);while(pulseLive&&token===pulseSeq){samples.push(await one(host));if(token!==pulseSeq||!pulseLive)break;if(samples.length>20)samples.shift();draw(true);await sleep(700);}if(token===pulseSeq){busyPing=false;pulseLive=false;draw(false);}};
-    window.__novaPulse={stop:()=>{pulseLive=false;pulseSeq++;busyPing=false;},toggle:()=>{if(pulseLive){pulseLive=false;pulseSeq++;busyPing=false;draw(false);}else live();},live,quick,resize:n=>{if(busyPing)return;sizeBytes=n;quick();},checkInternet:async()=>{if(busyPing)return;busyPing=true;internetChecked=true;draw(true);internetResult=await one('1.1.1.1');busyPing=false;draw(false);}};
-    draw(false);quick();
-  }
-
-  function renderVipPng(s) {
+    const draw=()=>{
+      sheet('<div class="pulse-clean" dir="rtl">'+
+        '<header class="pulse-clean-head"><span>مراقبة الاتصال</span><h2>زمن الاستجابة</h2><p>'+esc(name||'مشترك الشبكة')+'</p></header>'+
+        '<section class="pulse-clean-result '+(pulseLive?'is-live':'')+'"><small>'+(pulseLive?'قياس مباشر يعمل الآن':liveValue===null?'اضغط قياس مباشر لبدء الفحص':'آخر قراءة للمشترك')+'</small><strong>'+fmt(liveValue)+'</strong><i></i></section>'+
+        '<section class="pulse-clean-result compare"><small>'+(internetBusy?'جارٍ فحص الإنترنت…':internetValue===null?'فحص الإنترنت للمقارنة':'متوسط أربع محاولات إلى 1.1.1.1')+'</small><strong>'+fmt(internetValue)+'</strong><i></i></section>'+
+        '<div class="pulse-clean-actions"><button class="bt pr" data-a="ppinglive">'+(pulseLive?'إيقاف القياس المباشر':'قياس مباشر')+'</button><button class="bt" data-a="ppinginternetlab" '+(internetBusy?'disabled':'')+'>فحص الإنترنت للمقارنة</button></div>'+
+        '<p class="pulse-clean-note">القياس يتم من الراوتر. نتيجة الإنترنت مرجع للمقارنة وليست سرعة التحميل.</p></div>');
+    };
+    const stop=()=>{pulseLive=false;liveToken++;draw();};
+    const live=async()=>{
+      if(pulseLive){stop();return;}
+      pulseLive=true;const token=++liveToken;draw();
+      while(pulseLive&&token===liveToken){
+        liveValue=await one(host);
+        if(!pulseLive||token!==liveToken)break;
+        draw();await sleep(1000);
+      }
+    };
+    const checkInternet=async()=>{
+      if(internetBusy)return;
+      internetBusy=true;draw();
+      try{
+        const values=[];
+        for(let i=0;i<4;i++)values.push(await one('1.1.1.1'));
+        const valid=values.filter(v=>v!==null);
+        internetValue=valid.length?valid.reduce((sum,v)=>sum+v,0)/valid.length:null;
+      }finally{internetBusy=false;draw();}
+    };
+    window.__novaPulse={stop,toggle:()=>pulseLive?stop():live(),live,quick:live,resize:()=>{},checkInternet};
+    draw();
+  }  function renderVipPng(s) {
     const canvas=document.createElement('canvas');canvas.width=1200;canvas.height=1600;
     const c=canvas.getContext('2d');
     const bg=c.createLinearGradient(0,0,1200,1600);bg.addColorStop(0,'#090a0d');bg.addColorStop(.55,'#17130b');bg.addColorStop(1,'#050608');c.fillStyle=bg;c.fillRect(0,0,1200,1600);
@@ -1673,8 +1694,6 @@
 
     /* Subscriber CRUD, 48h Grace, Sham Cash & PNG Receipts */
     if(a=='ppinglive'){if(window.__novaPulse)window.__novaPulse.toggle();return;}
-    if(a=='ppingsize'){if(window.__novaPulse)window.__novaPulse.resize(+btn.dataset.size===1400?1400:64);return;}
-    if (a == 'ppingagain') { if(window.__novaPulse) window.__novaPulse.quick(); else openLatencyCheck(btn.dataset.ip || '', btn.dataset.name || ''); return; }
     if (a == 'pping') { openLatencyCheck(btn.dataset.ip || '', btn.dataset.name || ''); return; }
     if (a == 'ppinginternetlab') { if(window.__novaPulse) window.__novaPulse.checkInternet(); return; }
     if (a == 'ppinginternet') { toast('فحص الإنترنت الخارجي من الراوتر…'); try { const res=await api('POST','ping',{address:'8.8.8.8',count:'4'}); const vals=(Array.isArray(res)?res:[]).map(pingMs).filter(v=>v!==null); const avg=vals.length?vals.reduce((x,y)=>x+y,0)/vals.length:null; sheet('<h2>مقارنة الإنترنت الخارجي</h2><div class="latency-status '+(avg!==null?'good':'bad')+'">'+(avg===null?'لا توجد استجابة من 8.8.8.8':'متوسط الإنترنت الخارجي '+avg.toFixed(1)+' ms • '+vals.length+'/4')+'</div><button class="bt pr" data-a="close">إغلاق</button>'); } catch(ex){toast(errAr(ex.message));} return; }
