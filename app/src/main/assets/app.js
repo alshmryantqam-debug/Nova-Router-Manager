@@ -1539,7 +1539,7 @@
     } else if (pg == 'rt') {
       $('#top').innerHTML = `<h1><i>${ic('router')}</i><span>Nova v8.0</span></h1><div class="tb2"><i data-a="sunToggle">${ic(isDay ? 'moon' : 'sun')}</i><i data-a="radd">${ic('plus')}</i></div>`;
     } else {
-      $('#top').innerHTML = `<h1 data-a="go" data-p="home"><i>${ic('back')}</i><span>${TITLES[pg] || 'Nova'}</span></h1>${pg === 'nb' ? '' : `<i data-a="reload">${ic('rf')}</i>`}`;
+      $('#top').innerHTML = pg === 'hot' ? '' : `<h1 data-a="go" data-p="home"><i>${ic('back')}</i><span>${TITLES[pg] || 'Nova'}</span></h1>${pg === 'nb' ? '' : `<i data-a="reload">${ic('rf')}</i>`}`;
     }
   }
 
