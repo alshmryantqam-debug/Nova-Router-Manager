@@ -2350,7 +2350,7 @@
       render(); const out = $('#cliout'); if (out) out.scrollTop = out.scrollHeight; return;
     }
     if (a == 'cliclr') { cliLog = []; render(); return; }
-    if (a == 'runtorch') { const iface = $('#tif') ? $('#tif').value : wanOf().name; toast('تشغيل التورش…'); try { const res = await api('POST', 'tool/torch', { interface: iface, duration: '2', 'src-address': '0.0.0.0/0', 'dst-address': '0.0.0.0/0' }); torchRows = (Array.isArray(res) ? res : []).sort((x, y) => ((+y.rx || 0) + (+y.tx || 0)) - ((+x.rx || 0) + (+x.tx || 0))).slice(0, 25); render(); } catch (ex) { toast(errAr(ex.message)); } return; }
+    if (a == 'runtorch') { toast('تم تعطيل Torch لتفادي تعليق جلسة Binary API. استخدم عدادات الواجهات ومراقبة الحركة الآمنة.'); return; }
     if (a == 'pingq') { if ($('#pa')) $('#pa').value = btn.dataset.v; }
     if (a == 'ping' || a == 'pingq' || a == 'pingip') { const host = a == 'pingip' ? btn.dataset.ip : ($('#pa') ? $('#pa').value.trim() : '8.8.8.8'); if (!host) return; toast('Ping ' + host + '…'); try { const res = await api('POST', 'ping', { address: host, count: '4' }); pingOut = (Array.isArray(res) ? res : []).map((r, i) => `#${i + 1} ${r.host || host}  time=${r.time || 'timeout'}  ttl=${r.ttl || '-'}`).join('\n'); if (a == 'pingip') sheet(`<h2>Ping ${esc(host)}</h2><pre>${esc(pingOut)}</pre><button class="bt pr" data-a="close">إغلاق</button>`); else render(); } catch (ex) { toast(errAr(ex.message)); } return; }
     if (a == 'qtox') { try { await api('PATCH', 'queue/simple/' + btn.dataset.id, { disabled: btn.dataset.d == 'true' ? 'false' : 'true' }); loadToolsSub(); } catch (ex) { toast(errAr(ex.message)); } return; }
