@@ -131,6 +131,7 @@
   let qTreeRows = [], mangleRows = [], mndpRows = [], towerResults = {}, cliLog = [], lastGenCards = [];
   let flappingList = [], secIssues = [], wanBloatList = [], voltData = { points: [], status: 'collecting' };
   let netPing = { ms: null, status: 'waiting', at: 0, errorText: '' };
+  let pingPulseAt = 0, lastPingDotAt = 0;
   let heavyScanActive = false, homePingTimer = null, homePingInFlight = false, homePingFailures = 0;
   let pingHistory = [];
   let autoExpiryInstalled = false;
@@ -605,6 +606,7 @@
     if (noReply) {
       homePingFailures = 0;
       netPing = { ms: null, status: 'timeout', at: Date.now(), errorText: '' };
+      pingPulseAt = netPing.at;
       pingHistory.push(null);
     } else {
       homePingFailures++;
@@ -645,6 +647,7 @@
       } else if (received > 0 || rtt !== null) {
         homePingFailures = 0;
         netPing = { ms: rtt, status: 'ok', at: Date.now(), errorText: '' };
+        pingPulseAt = netPing.at;
         pingHistory.push(rtt);
         if (pingHistory.length > 12) pingHistory.shift();
       } else {
@@ -682,7 +685,8 @@
       card.classList.remove('ping-stale');
     }
     const dot = $('.ping-live-dot');
-    if (dot) {
+    if (dot && pingPulseAt && pingPulseAt !== lastPingDotAt) {
+      lastPingDotAt = pingPulseAt;
       dot.classList.remove('ping-tick');
       void dot.offsetWidth;
       dot.classList.add('ping-tick');
