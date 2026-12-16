@@ -1087,3 +1087,34 @@ body[data-theme="daylight"] .ppp-compact{background:linear-gradient(145deg,#fff,
   .nova-sub-card .sub-identity>b{font-size:18px}
   .nova-sub-card .ppp-meta .ppp-note{font-size:13px}
 }
+
+/* NOVA evidence-based network diagnosis */
+.nova-diag{color:var(--text);padding:2px 0 8px;direction:rtl}
+.nova-diag-head{text-align:center;padding:18px 12px 16px;border:1px solid rgba(112,164,235,.24);border-radius:24px;background:linear-gradient(145deg,rgba(20,48,82,.94),rgba(8,19,40,.98));margin-bottom:18px}
+.nova-diag-head>span{font-size:13px;font-weight:900;letter-spacing:.7px;color:var(--g2)}
+.nova-diag-head h2{font-size:24px;font-weight:950;margin:9px 0 4px}
+.nova-diag-score{display:flex;align-items:baseline;justify-content:center;gap:4px;direction:ltr}
+.nova-diag-score strong{font-size:54px;line-height:1.15;font-weight:950;color:var(--ok);font-variant-numeric:tabular-nums}
+.nova-diag-score small{font-size:15px;color:var(--muted)}
+.nova-diag-counts{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:12px}
+.nova-diag-counts span{padding:7px 12px;border-radius:30px;background:#ffffff0b;font-size:13px;font-weight:800}
+.nova-diag-section-title{display:flex;justify-content:space-between;align-items:center;font-size:18px;font-weight:900;margin:16px 3px 10px}
+.nova-diag-section-title small{font-size:13px;color:var(--muted)}
+.nova-diag-item{padding:15px 15px 14px;margin:10px 0;border-radius:19px;border:1px solid #ffffff16;background:linear-gradient(145deg,#132845d9,#0b1930ed);border-right:4px solid #8794a8}
+.nova-diag-item.bad{border-right-color:#ff5575}
+.nova-diag-item.warn{border-right-color:#ffb84d}
+.nova-diag-item.info{border-right-color:#69baff}
+.nova-diag-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.nova-diag-top b{font-size:16px;font-weight:900;line-height:1.5}
+.nova-diag-top span{font-size:11px;color:var(--muted);white-space:nowrap;padding-top:3px}
+.nova-diag-item p{font-size:14px;line-height:1.7;color:#d4e4f7;margin:8px 0}
+.nova-diag-item small{display:block;font-size:13px;line-height:1.8;color:#9eb9d8}
+.nova-diag-ok,.nova-diag-unavailable{padding:13px 14px;border-radius:15px;margin:12px 0;font-size:14px;line-height:1.7;background:#1a9c6718;border:1px solid #1a9c6740}
+.nova-diag-unavailable{background:#e5a33b16;border-color:#e5a33b45;color:var(--wn)}
+.nova-diag-foot{text-align:center;color:var(--muted);font-size:12px;line-height:1.8;margin:15px 5px}
+.nova-diag .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.nova-diag .row2 .bt{min-height:54px;font-size:15px;font-weight:850}
+body[data-theme="daylight"] .nova-diag-head{background:linear-gradient(145deg,#fff,#edf4ff)}
+body[data-theme="daylight"] .nova-diag-item{background:linear-gradient(145deg,#fff,#f2f6fc)}
+body[data-theme="daylight"] .nova-diag-item p{color:#33465e}
+body[data-theme="daylight"] .nova-diag-item small{color:#536a85}
