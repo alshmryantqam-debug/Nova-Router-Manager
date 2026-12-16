@@ -241,6 +241,45 @@
   });
 
   const ros = w => nat(id => NA.cmd(id, JSON.stringify(w)));
+
+  // جسر طبيب الشبكة: يحافظ على أسماء مفاتيح RouterOS وقيم الأعلام الفارغة.
+  function runCmd(path, params) {
+    if (!NA || typeof NA.cmd !== 'function') return Promise.reject(new Error('جسر RouterOS غير متاح'));
+    const command = String(path || '');
+    const words = [command.startsWith('/') ? command : '/' + command];
+    Object.keys(params || {}).forEach(key => {
+      const value = params[key];
+      words.push('=' + key + '=' + (value == null ? '' : String(value)));
+    });
+    return ros(words);
+  }
+
+  async function pauseHomeLive() {
+    heavyScanActive = true;
+    stopHomePingLoop();
+    while (homePingInFlight) await sleep(40);
+  }
+
+  function resumeHomeLive() {
+    heavyScanActive = false;
+    if (pg === 'home') startHomePingLoop();
+  }
+
+  function openNetworkDoctor() {
+    if (useDemo || !NA || !R.on) {
+      toast('اتصل براوتر حقيقي أولاً لتشغيل طبيب الشبكة');
+      return;
+    }
+    if (!window.NovaNetworkDoctor || typeof window.NovaNetworkDoctor.open !== 'function') {
+      toast('ملف طبيب الشبكة غير محمّل');
+      return;
+    }
+    window.NovaNetworkDoctor.open({
+      runCmd: runCmd,
+      onPauseLive: pauseHomeLive,
+      onResumeLive: resumeHomeLive
+    });
+  }
   const connectRouter = r => {
     if (!NA) return Promise.resolve({ connected: true, supportsPush: false });
     const mode = r.mode || (r.tls ? 'api-ssl' : 'api');
@@ -1972,7 +2011,7 @@
     if (a == 'cp') { copyVal(btn.dataset.v); return; }
     if (a == 'spotlight') { openSpotlight(); return; }
     if (a == 'trf') { openTrafficModal(); return; }
-    if (a == 'scan') { runQuickScan(); return; }
+    if (a == 'scan') { openNetworkDoctor(); return; }
     if (a == 'scanStop') { stopNovaScan(); return; }
     if (a == 'scanReport') { copyVal(window.__novaDeepReport || 'لا يوجد تقرير مكتمل بعد'); return; }
     if (a == 'sunToggle') {
