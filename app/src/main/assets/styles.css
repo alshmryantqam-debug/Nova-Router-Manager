@@ -562,15 +562,6 @@ body[data-theme="daylight"] .ppp-overview{border-color:rgba(180,83,9,.2);box-sha
 .ping-spark path{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 @keyframes pingDot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.48;transform:scale(.82)}}
 body[data-theme="daylight"] .ping-card{color:#f0fff8;box-shadow:0 8px 20px rgba(15,23,42,.14)}
-.ping-sheet{direction:rtl;padding:4px 2px 12px}
-.ping-sheet-grip{width:42px;height:4px;border-radius:8px;background:var(--muted);opacity:.45;margin:0 auto 15px}
-.ping-sheet h2{margin:0 0 5px;font-size:20px;font-weight:950}
-.ping-sheet>p{margin:0 0 14px;color:var(--muted);font-size:12px}
-.ping-sheet>label:not(.ping-check){display:block;margin:12px 2px 6px;font-size:12px;font-weight:850;color:var(--text)}
-.ping-sheet .in{width:100%;min-height:45px;margin:0 0 4px}
-.ping-sheet .bt{width:100%;min-height:46px;margin-top:9px}
-.ping-sheet .ping-check{display:flex;align-items:center;gap:9px;margin:12px 2px;font-size:12px;color:var(--text)}
-.ping-sheet .ping-check input{width:18px;height:18px;accent-color:var(--g1)}
 @media(max-width:390px){.ping-card{min-height:108px;padding:8px 8px 6px;border-radius:17px}.ping-head{height:16px}.ping-head #vlb{font-size:9px}.ping-value{min-height:47px}.ping-value b{font-size:24px}.ping-card .ping-state{font-size:7.5px}.ping-spark{height:22px;flex-basis:22px;margin-top:2px}}
 /* PPPoE tower status strip + VIP card */
 .tower-strip{margin:0 0 13px;padding:13px;border:1px solid rgba(212,175,106,.22);border-radius:19px;background:linear-gradient(145deg,rgba(212,175,106,.10),rgba(20,22,29,.92));overflow:hidden}
@@ -1163,36 +1154,35 @@ body[data-theme="daylight"] .nova-diag-item small{color:#536a85}
 .nova-report{margin:14px 0 8px;min-height:54px;width:100%;background:linear-gradient(110deg,#8a672d,#d9b66d);color:#17130a;font-weight:900}
 body[data-theme="daylight"] .nova-deep-head,body[data-theme="daylight"] .nova-progress,body[data-theme="daylight"] .nova-finding{background:#fff}
 
-/* Final override: compact premium latency card */
-body .ping-card{position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:0;min-width:0;min-height:112px;height:100%;padding:10px 11px 7px;overflow:hidden;color:#eafff5;background:linear-gradient(145deg,#073b32 0%,#075044 56%,#06372f 100%);border:1px solid rgba(112,245,194,.24);border-radius:19px;box-shadow:0 9px 24px rgba(0,75,54,.24),inset 0 1px 0 rgba(230,255,248,.12);transition:background .25s ease,border-color .25s ease,box-shadow .25s ease;cursor:pointer;-webkit-tap-highlight-color:transparent}
+/* Dashboard live ping — fixed, non-interactive and isolated sparkline. */
+body .ping-card{
+  position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:stretch;
+  justify-content:flex-start;gap:0;min-width:0;min-height:112px;height:100%;
+  padding:9px 10px 6px;overflow:hidden;color:#eafff5;
+  background:linear-gradient(145deg,#073b32 0%,#075044 56%,#06372f 100%);
+  border:1px solid rgba(112,245,194,.24);border-radius:19px;
+  box-shadow:0 9px 24px rgba(0,75,54,.24),inset 0 1px 0 rgba(230,255,248,.12);
+  cursor:default;pointer-events:none;-webkit-tap-highlight-color:transparent;
+  transition:background .25s ease,border-color .25s ease,box-shadow .25s ease;
+}
 body .ping-card:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 50% 40%,rgba(159,255,211,.13),transparent 72%);pointer-events:none}
 body .ping-card:after{display:none}
-body .ping-card.ping-good{background:linear-gradient(145deg,#073c32,#075346 58%,#06372f);border-color:#43d9a06b}
-body .ping-card.ping-warn{background:linear-gradient(145deg,#4b3210,#634516 58%,#39270d);border-color:#f0bd5a70;color:#fff4d8}
-body .ping-card.ping-bad{background:linear-gradient(145deg,#4b1724,#641d2b 58%,#3b101d);border-color:#ff718570;color:#ffe9ed}
-body .ping-card.ping-stale{opacity:.76}
-.ping-head{height:17px;display:flex;align-items:center;justify-content:center;gap:7px;min-width:0}
-body .ping-card .ping-head #vlb{font-size:10px;font-weight:800;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;color:inherit;opacity:.92}
-.ping-live-dot{width:6px;height:6px;flex:0 0 6px;border-radius:50%;background:#79f4bd;box-shadow:0 0 0 3px rgba(121,244,189,.12),0 0 9px #79f4bd;animation:pingDot 1.8s ease-in-out infinite}
-.ping-value{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0;min-height:49px;flex:1}
+body .ping-card.ping-good{background:linear-gradient(145deg,#06392e,#075b45 58%,#052f29);border-color:#43d9a06b;color:#eafff5}
+body .ping-card.ping-warn{background:linear-gradient(145deg,#49300d,#684817 58%,#39270d);border-color:#f0bd5a70;color:#fff4d8}
+body .ping-card.ping-bad{background:linear-gradient(145deg,#481522,#681c2b 58%,#350d1a);border-color:#ff718570;color:#ffe9ed}
+body .ping-card .ping-head{height:18px;flex:0 0 18px;display:flex;align-items:center;justify-content:center;gap:7px;min-width:0}
+body .ping-card .ping-head #vlb{font-size:10px;font-weight:850;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;color:inherit;opacity:.94}
+body .ping-card .ping-live-dot{width:6px;height:6px;flex:0 0 6px;border-radius:50%;background:#79f4bd;box-shadow:0 0 0 3px rgba(121,244,189,.12),0 0 9px #79f4bd}
+body .ping-card .ping-live-dot.ping-tick{animation:pingRead .55s ease-out}
+@keyframes pingRead{0%{transform:scale(.75);opacity:.55}45%{transform:scale(1.45);opacity:1;box-shadow:0 0 0 5px rgba(121,244,189,.18),0 0 13px #79f4bd}100%{transform:scale(1);opacity:1}}
+body .ping-card .ping-value{display:flex;flex:1;min-height:45px;flex-direction:column;align-items:center;justify-content:center;gap:0}
 body .ping-card .ping-value b{font-size:clamp(23px,6vw,29px);font-weight:900;line-height:1.02;letter-spacing:-.7px;font-variant-numeric:tabular-nums;direction:ltr;color:inherit;text-shadow:0 2px 12px rgba(0,0,0,.12)}
-body .ping-card .ping-value small{font-size:8px;line-height:1.2;font-weight:600;opacity:.72;color:inherit;margin:2px 0 0}
+body .ping-card .ping-value small{font-size:8px;line-height:1.2;font-weight:650;opacity:.76;color:inherit;margin:2px 0 0}
 body .ping-card .ping-state{align-self:center;max-width:100%;padding:2px 8px;border-radius:20px;background:rgba(255,255,255,.11);font-size:8px;font-weight:850;line-height:1.45;white-space:nowrap;color:inherit;position:relative}
-body .ping-card .ping-spark{display:block;width:100%;height:22px;flex:0 0 22px;overflow:hidden;margin-top:3px;color:currentColor;opacity:.72}
+body .ping-card .ping-spark{display:block;position:relative;z-index:2;width:100%;height:22px;flex:0 0 22px;overflow:hidden;margin-top:3px;color:currentColor;opacity:.78}
 body .ping-card .ping-spark path{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
-@keyframes pingDot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.48;transform:scale(.82)}}
-body[data-theme="daylight"] .ping-card{color:#f0fff8;box-shadow:0 8px 20px rgba(15,23,42,.14)}
-.ping-sheet{direction:rtl;padding:4px 2px 12px}
-.ping-sheet-grip{width:42px;height:4px;border-radius:8px;background:var(--muted);opacity:.45;margin:0 auto 15px}
-.ping-sheet h2{margin:0 0 5px;font-size:20px;font-weight:950}
-.ping-sheet>p{margin:0 0 14px;color:var(--muted);font-size:12px}
-.ping-sheet>label:not(.ping-check){display:block;margin:12px 2px 6px;font-size:12px;font-weight:850;color:var(--text)}
-.ping-sheet .in{width:100%;min-height:45px;margin:0 0 4px}
-.ping-sheet .bt{width:100%;min-height:46px;margin-top:9px}
-.ping-sheet .ping-check{display:flex;align-items:center;gap:9px;margin:12px 2px;font-size:12px;color:var(--text)}
-.ping-sheet .ping-check input{width:18px;height:18px;accent-color:var(--g1)}
-@media(max-width:390px){body .ping-card{min-height:108px;padding:8px 8px 6px;border-radius:17px}body .ping-card .ping-head{height:16px}body .ping-card .ping-head #vlb{font-size:9px}body .ping-card .ping-value{min-height:47px}body .ping-card .ping-value b{font-size:24px}body .ping-card .ping-state{font-size:7.5px}body .ping-card .ping-spark{height:22px;flex-basis:22px;margin-top:2px}}
-
+body[data-theme="daylight"] .ping-card{box-shadow:0 8px 20px rgba(15,23,42,.14)}
+@media(max-width:390px){body .ping-card{min-height:108px;padding:8px 8px 6px;border-radius:17px}body .ping-card .ping-head{height:16px;flex-basis:16px}body .ping-card .ping-head #vlb{font-size:9px}body .ping-card .ping-value{min-height:45px}body .ping-card .ping-value b{font-size:24px}body .ping-card .ping-state{font-size:7.5px}body .ping-card .ping-spark{height:22px;flex-basis:22px;margin-top:2px}}
 
 /* Broadcast discovery — compact premium mobile layout */
 .nb-settings{width:38px;height:40px;flex:0 0 38px;border:1px solid #c9a65a66;border-radius:11px;background:linear-gradient(145deg,#211d13,#11120f);color:#f0d18a;font-size:17px;display:grid;place-items:center}
