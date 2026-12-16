@@ -1336,3 +1336,8 @@ body.nv-hs-open{overflow:hidden}
 @media(max-width:360px){.nv-l2-tabs{grid-template-columns:repeat(2,minmax(0,1fr));}.nv-l2-metrics{gap:4px}.nv-l2-metrics>div{padding:9px 2px}}
 
 .nv-l2-vault-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0;color:#f0d99f}.nv-l2-vault-head button{min-height:38px;padding:7px 12px;border:1px solid #d5b66b;border-radius:10px;background:#282116;color:#f8e7b7}.nv-l2-action.danger{border-color:#e66a70;background:linear-gradient(145deg,#702a30,#321619);color:#ffe0e2}.nv-l2-result strong{color:#8ce5b8;font-size:13px}
+
+/* L2 RouterOS read diagnostics and verified scan completion */
+.nv-l2-result.warn{border-color:#d5a74a88;background:linear-gradient(145deg,#211b10,#15171c)}
+.nv-l2-result.warn p{color:#d8c9a7;direction:rtl;unicode-bidi:plaintext}
+.nv-l2-progress i{will-change:width}
