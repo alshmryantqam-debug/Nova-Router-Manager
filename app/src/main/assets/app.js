@@ -122,6 +122,12 @@
   const SEL = new Set();
   let toolTab = 'torch', wanTab = 'lines', nbTab = 'watch', salesTab = 'sum', radarTab = 'flap';
   let torchRows = [], logRows = [], scriptRows = [], fwRows = [], queueRows = [], dhcpRows = [], wgRows = [];
+  let nbQuery='',nbIf='all',nbModel='all',nbStatus='all',nbFav=false,nbLimit=80,nbBusy=false,nbTimer=null,nbIngress='';
+  const NB_KEY='nova_broadcast_devices_v1',nbRouter=()=>{const r=C.routers[C.cur]||{};return (r.host||'unknown')+':'+(r.port||8728);};
+  const nbRead=()=>{try{return JSON.parse(localStorage.getItem(NB_KEY)||'{}')[nbRouter()]||{devices:{},ingress:''};}catch(_){return {devices:{},ingress:''};}};
+  let nbStore=nbRead();
+  const nbWrite=()=>{try{const x=JSON.parse(localStorage.getItem(NB_KEY)||'{}');x[nbRouter()]=nbStore;localStorage.setItem(NB_KEY,JSON.stringify(x));}catch(_){}};
+
   let qTreeRows = [], mangleRows = [], mndpRows = [], towerResults = {}, cliLog = [], lastGenCards = [];
   let flappingList = [], secIssues = [], wanBloatList = [], voltData = { points: [], status: 'collecting' };
   let netPing = { ms: null, status: 'waiting', at: 0, lossPct: null, jitter: null, samples: [] }, netPingBusy = false;
@@ -439,7 +445,7 @@
     wa: () => ld(['sec', 'ppp/secret']),
     sales: () => ld(['sec', 'ppp/secret'], ['prof', 'ip/hotspot/user/profile'], ['pprof', 'ppp/profile']),
     hot: () => ld(['hu', 'ip/hotspot/user?.proplist=.id,name,password,profile,uptime,bytes-in,bytes-out,limit-uptime,limit-bytes-total,disabled,mac-address'], ['prof', 'ip/hotspot/user/profile']),
-    nb: () => ld(['nbr', 'ip/neighbor']),
+    nb: () => loadBroadcastDevices(),
     um: async () => {
       try { R.um = await api('GET', 'user-manager/user'); }
       catch (_) { try { R.um = await api('GET', 'tool/user-manager/user'); } catch (_) { R.um = []; } }
@@ -1262,32 +1268,58 @@
   }
 
   /* SNMP TOWERS + NEIGHBORS */
-  function nbPage() {
-    const nTabs = [['watch', 'أبراج SNMP/Starlink (' + C.towers.length + ')'], ['nbr', 'قطع البث (' + R.nbr.length + ')']];
-    let body = '';
-    if (nbTab === 'watch') {
-      body = `<button class="bt pr" data-a="scanTowers">${ic('radar')} قراءة إشارات SNMP و Starlink لجميع الأبراج الآن</button>` +
-        (C.towers.map((tw, idx) => {
-          const st = towerResults[tw.ip];
-          const badge = !st ? '<span class="ch">اضغط فحص</span>' : st.online ? `<span class="ch ${st.ms < 40 ? 'g' : 'o'}">متصل • ${st.ms}ms</span>` : '<span class="ch r">مفصول!</span>';
-          const sigColor = st && st.signalDbm != null ? (st.signalDbm >= -62 ? 'var(--ok)' : st.signalDbm >= -74 ? 'var(--wn)' : 'var(--er)') : 'var(--g1)';
-          return `<div class="hc2"><div class="top"><b style="font-size:15px">${esc(tw.name)}</b>${badge}</div>
-            <div style="font-size:12px;color:var(--muted);direction:ltr;text-align:right;margin-bottom:6px">${esc(tw.ip)} • ${esc((tw.vendor || 'auto').toUpperCase())} ${tw.note ? '• ' + esc(tw.note) : ''}</div>
-            ${st && st.snmpOk ? `<div class="sig-grid"><div class="sig-cell"><small>الإشارة RSSI</small><b style="color:${sigColor}">${st.signalDbm != null ? st.signalDbm + ' dBm' : '—'}</b></div><div class="sig-cell"><small>CCQ / الضجيج</small><b>${st.ccq != null ? st.ccq + '%' : (st.noiseDbm != null ? st.noiseDbm + ' dBm' : '—')}</b></div><div class="sig-cell"><small>PHY TX/RX</small><b>${st.txMbps != null ? st.txMbps + '/' + (st.rxMbps || 0) + 'M' : (st.uptime || '—')}</b></div></div>` : (st && st.extra ? `<div style="font-size:12px;color:var(--ok);margin:4px 0">${esc(st.extra)}</div>` : '')}
-            <div class="ac"><button class="g" data-a="openip" data-ip="${esc(tw.ip)}">فتح الصفحة</button><button data-a="pingip" data-ip="${esc(tw.ip)}">Ping</button><button class="r" data-a="delTower" data-i="${idx}">حذف</button></div></div>`;
-        }).join('') || '<div class="em">أضف أبراج Mimosa / Ubiquiti / Starlink</div>') +
-        `<button class="fab" data-a="addTower">${ic('plus')} برج SNMP</button>`;
-    } else {
-      const c = {}; R.nbr.forEach(x => c[x.interface] = (c[x.interface] || 0) + 1);
-      const s = q.toLowerCase(), list = R.nbr.filter(x => (F == 'all' || x.interface == F) && (!s || JSON.stringify(Object.values(x)).toLowerCase().includes(s)));
-      body = tabs([['all', 'الكل (' + R.nbr.length + ')'], ...Object.entries(c).sort().map(([k, v]) => [k, k + ' (' + v + ')'])]) +
-        sch('بحث بالاسم أو IP أو الماك…') +
-        (list.slice(0, lim).map(n => `<div class="pc" data-a="openip" data-ip="${esc(String(n.address || '').split(',')[0])}">${avi('radar', n.board || '')}<div class="i"><b>${esc(n.identity || n['mac-address'])}</b><small>${esc(n.address || '—')} • ${esc(n['mac-address'] || '')}</small><div class="tg"><span class="ch">${esc(n.board || n.platform || '—')}</span><span class="ch">${esc(n.version || '')}</span><span class="ch o">${esc(n.interface || '')}</span></div></div>${n.address ? `<button class="ch g" data-a="pinTower" data-n="${esc(n.identity || n.address)}" data-ip="${esc(n.address)}" data-b="${esc(n.board || '')}">+ SNMP</button>` : ''}</div>`).join('') || '<div class="em">لا أجهزة</div>');
-    }
-    return pt('radar', 'الأبراج وقطع البث', 'SNMP UDP 161 • Starlink • Neighbors') +
-      `<div class="tabs">${nTabs.map(([k, v]) => `<button class="tb ${nbTab == k ? 'on' : ''}" data-a="nbtab" data-v="${k}">${v}</button>`).join('')}</div>` + body;
-  }
-
+  function nbDecode(v){const s=String(v||'');if(!/[ÙØÃÂ]/.test(s))return s;try{const d=new TextDecoder('windows-1256').decode(Uint8Array.from(s,c=>c.charCodeAt(0)&255));return /[\u0600-\u06FF]/.test(d)?d:s;}catch(_){return s;}}
+  function nbIP(r){for(const v of [r.address4,r.address]){const m=String(v||'').match(/(?:^|[^0-9])((?:\d{1,3}\.){3}\d{1,3})(?:\/\d+)?/);if(m)return m[1];}return '';}
+  function nbDetect(r){const s=[r.board,r.platform,r.version,r.identity,r['mac-address']].join(' ').toLowerCase();
+    if(/litebeam.{0,8}(5ac|ac)|lbe-5ac/.test(s))return 'LiteBeam 5AC';if(/litebeam|lbe-m5|lbe-m/.test(s))return 'LiteBeam M5';
+    if(/powerbeam.{0,12}(5ac|ac)|pbe-5ac/.test(s))return 'PowerBeam 5AC';if(/powerbeam.{0,12}(m5|400)|pbe-m5|pbe-400/.test(s))return 'PowerBeam M5 400';
+    if(/\blap\b.{0,8}ac|lap-120|lap-ac/.test(s))return 'LAP AC';if(/nanostation|loco m5|loco5|loco-m/.test(s))return 'NanoStation';
+    if(/nanobeam|nbe-5|nbe-m/.test(s))return 'NanoBeam';if(/\brocket\b/.test(s))return 'Rocket';if(/\bunifi\b|uap-/.test(s))return 'UniFi';
+    if(/mimosa|c5c|c5x|b5c|a5c/.test(s))return 'Mimosa';if(/mikrotik|routerboard|chr|ccr\d|hap|rb\d|l009/.test(s))return 'MikroTik';return 'أخرى';}
+  function nbSvg(m){const st='fill="none" stroke="#aab5c4" stroke-width="2" stroke-linecap="round"';let p='';
+    if(/LiteBeam/.test(m))p='<path d="M10 28Q32 0 54 28L46 36Q32 22 18 36Z" fill="#eef2f8"/><path d="M32 32V53M23 53H41" '+st+'/>';
+    else if(/PowerBeam|NanoBeam/.test(m))p='<path d="M32 5C5 8 4 43 32 49C60 43 59 8 32 5Z" fill="#e8edf5"/><ellipse cx="32" cy="27" rx="14" ry="17" fill="#aeb8c7"/><circle cx="32" cy="27" r="4" fill="#d9b66d"/><path d="M32 45V55" '+st+'/>';
+    else if(/LAP AC/.test(m))p='<path d="M18 7H46L50 49H14Z" fill="#e8edf5"/><path d="M21 17H43M20 27H44M19 37H45M32 49V56" '+st+'/>';
+    else if(/NanoStation/.test(m))p='<rect x="12" y="12" width="40" height="32" rx="5" fill="#e8edf5"/><path d="M19 22H45M19 30H45M19 38H37M32 44V55" '+st+'/>';
+    else if(/UniFi/.test(m))p='<ellipse cx="32" cy="27" rx="22" ry="13" fill="#e8edf5"/><ellipse cx="32" cy="27" rx="13" ry="7" fill="#aeb8c7"/><path d="M32 40V55" '+st+'/>';
+    else if(/Mimosa/.test(m))p='<path d="M10 27Q32 2 54 27L48 42H16Z" fill="#e8edf5"/><path d="M32 39V55" '+st+'/>';
+    else p='<rect x="14" y="12" width="36" height="35" rx="7" fill="#e8edf5"/><path d="M21 22H43M21 31H43M21 40H36M32 47V55" '+st+'/>';
+    return '<svg viewBox="0 0 64 64"><defs><linearGradient id="nbMetal"><stop stop-color="#fff"/><stop offset="1" stop-color="#7c8798"/></linearGradient></defs>'+p+'</svg>';}
+  function nbAgo(t){if(!t)return 'غير معروف';const n=Math.max(0,Date.now()-t),m=Math.floor(n/60000);return m<1?'منذ لحظات':m<60?'منذ '+m+' دقيقة':m<1440?'منذ '+Math.floor(m/60)+' ساعة':'منذ '+Math.floor(m/1440)+' يوم';}
+  function nbId(r){return String(r['mac-address']||'').toLowerCase()||(String(r.identity||'')+'|'+String(r.interface||''));}
+  function nbDefaultRoute(routes){const r=(routes||[]).find(x=>(x['dst-address']==='0.0.0.0/0'||x['dst-address']==='0.0.0.0')&&(x.active==='true'||String(x.flags||'').includes('A')));if(!r)return '';const g=String(r['immediate-gw']||r.gateway||''),m=g.match(/%([^,%]+)/);return m?m[1]:((R.ifs||[]).some(i=>i.name===g)?g:'');}
+  async function loadBroadcastDevices(){
+    if(nbBusy)return;if(useDemo||!NA||!R.on){R.nbr=[];render();toast('اتصل براوتر حقيقي لاكتشاف الأجهزة');return;}
+    nbBusy=true;nbStore=nbRead();render();
+    try{const raw=await api('GET','ip/neighbor'),rows=Array.isArray(raw)?raw:[];let routes=[];try{routes=await api('GET','ip/route');}catch(_){}
+      const def=nbDefaultRoute(routes),now=Date.now(),seen={};R.nbr=rows.map(x=>{const r=Object.assign({},x,{identity:nbDecode(x.identity)}),key=nbId(r),old=nbStore.devices[key]||{},d=Object.assign({},old,r,{key,ip:nbIP(r),model:nbDetect(r),active:true,lastSeen:now,firstSeen:old.firstSeen||now});seen[key]=d;return d;});
+      Object.keys(nbStore.devices).forEach(k=>{if(!seen[k])nbStore.devices[k].active=false;});Object.assign(nbStore.devices,seen);if(def&&!nbStore.ingress)nbStore.ingress=def;nbIngress=nbIngress||nbStore.ingress||def;nbWrite();nbLimit=80;toast('اكتمل اكتشاف '+R.nbr.length+' جهاز');
+    }catch(e){toast('تعذر جلب الأجهزة: '+errAr(e.message));}finally{nbBusy=false;render();}}
+  function nbAll(){return Object.entries(nbStore.devices||{}).map(([key,d])=>Object.assign({},d,{key,active:!!(R.nbr||[]).some(x=>x.key===key)})).sort((a,b)=>Number(b.active)-Number(a.active));}
+  function nbFiltered(){const s=nbQuery.toLowerCase().trim();return nbAll().filter(d=>(!nbFav||d.favorite)&&
+    (nbIf==='all'||(nbIf==='ingress'?d.interface!==(nbIngress||nbStore.ingress):d.interface===nbIf))&&
+    (nbModel==='all'||d.model===nbModel)&&(nbStatus==='all'||(nbStatus==='active'?d.active:!d.active))&&
+    (!s||[d.identity,d.ip,d['mac-address'],d.model,d.interface,d.board,d.note].join(' ').toLowerCase().includes(s)));}
+  function nbCard(d){const k=encodeURIComponent(d.key),name=d.note||d.identity||d.model||d['mac-address']||'جهاز بث';
+    return '<article class="nb-device '+(d.active?'is-active':'is-sleep')+'" data-a="nbdetail" data-key="'+k+'"><div class="nb-art">'+nbSvg(d.model)+'<i></i></div><div class="nb-info"><b>'+esc(name)+'</b><small>الواجهة: '+esc(d.interface||'غير محددة')+' <em>'+esc(d.model)+'</em></small><strong>'+esc(d.ip||'لا يوجد عنوان IPv4')+'</strong><span class="'+(d.active?'on':'off')+'">'+(d.active?'مفعل':'نائم • آخر ظهور '+nbAgo(d.lastSeen))+'</span></div><button class="nb-star '+(d.favorite?'on':'')+'" data-a="nbfav" data-key="'+k+'">'+(d.favorite?'★':'☆')+'</button></article>';}
+  function openBroadcastDetail(key){const d=nbStore.devices[key];if(!d)return;const k=encodeURIComponent(key);
+    sheet('<div class="nb-detail" dir="rtl"><div class="nb-detail-head"><div class="nb-art big">'+nbSvg(d.model)+'</div><div><small>NOVA • أجهزة البث</small><h2>'+esc(d.note||d.identity||d.model||'جهاز بث')+'</h2><p>'+esc(d.model)+' • '+(d.active?'مفعل':'نائم')+'</p></div></div>'+
+    '<div class="nb-specs"><span>IP<bdi>'+esc(d.ip||'—')+'</bdi></span><span>الواجهة<bdi>'+esc(d.interface||'—')+'</bdi></span><span>MAC<bdi>'+esc(d['mac-address']||'—')+'</bdi></span><span>الإصدار<bdi>'+esc(d.version||'—')+'</bdi></span><span>اللوحة<bdi>'+esc(d.board||'—')+'</bdi></span><span>آخر ظهور<bdi>'+nbAgo(d.lastSeen)+'</bdi></span></div>'+
+    '<div class="nb-actions"><button class="bt pr" data-a="nbopen" data-key="'+k+'">فتح صفحة الصحن</button><button class="bt" data-a="nbping" data-key="'+k+'">فحص الاستجابة • 4 نبضات</button><button class="bt" data-a="nbcopy" data-key="'+k+'">نسخ IP وMAC</button><button class="bt" data-a="nbcopyall" data-key="'+k+'">نسخ كامل البيانات</button></div>'+
+    '<label class="lb">تسمية محلية</label><input class="in" id="nbNote" value="'+esc(d.note||'')+'" placeholder="اسم الموقع أو البرج"><button class="bt pr" data-a="nbnote" data-key="'+k+'">حفظ التسمية</button>'+
+    '<div class="nb-detail-foot"><button class="ch" data-a="nbfavdetail" data-key="'+k+'">'+(d.favorite?'★ إزالة من المفضلة':'☆ إضافة للمفضلة')+'</button>'+(d.active?'':'<button class="ch r" data-a="nbdelete" data-key="'+k+'">حذف من السجل</button>')+'</div><div id="nbPingResult"></div><button class="bt" data-a="close">إغلاق</button></div>');}
+  async function pingBroadcastDevice(key){const d=nbStore.devices[key];if(!d||!d.ip)return;const el=$('#nbPingResult');if(el)el.textContent='جارٍ فحص الصحن من الراوتر…';try{const raw=await api('POST','ping',{address:d.ip,count:'4',size:'64'}),rows=Array.isArray(raw)?raw:(raw?[raw]:[]),times=rows.map(pingMs).filter(Number.isFinite),loss=Math.round((4-times.length)/4*100),avg=times.length?times.reduce((x,y)=>x+y,0)/times.length:null;const out=$('#nbPingResult');if(out)out.innerHTML='<div class="nb-ping-result"><b>'+(avg===null?'لا يوجد رد':'متوسط الاستجابة '+avg.toFixed(1)+' مللي ث')+'</b><span>فقد الحزم '+loss+'% • '+times.length+' من 4</span></div>';}catch(e){const out=$('#nbPingResult');if(out)out.textContent='تعذر الفحص: '+errAr(e.message);}}
+  function nbPage(){const all=nbAll(),list=nbFiltered(),active=all.filter(x=>x.active).length;
+    if(nbTab==='watch')return pt('radar','أجهزة البث والصحون','مراقبة الأبراج المسجلة')+'<div class="box"><h3>مراقبة أبراج SNMP وStarlink</h3><button class="bt pr" data-a="scanTowers">فحص الأبراج</button>'+C.towers.map((t,i)=>'<div class="pc"><div class="i"><b>'+esc(t.name)+'</b><small>'+esc(t.ip)+'</small></div><button class="ch" data-a="openip" data-ip="'+esc(t.ip)+'">فتح</button><button class="ch r" data-a="delTower" data-i="'+i+'">حذف</button></div>').join('')+'</div>';
+    const ifs=[...new Set(all.map(x=>x.interface).filter(Boolean))].sort(),mods=[...new Set(all.map(x=>x.model))].map(m=>[m,all.filter(x=>x.model===m).length]).sort((a,b)=>b[1]-a[1]);
+    return pt('radar','أجهزة البث والصحون','اكتشاف فعلي عبر RouterOS • سجل آخر ظهور')+
+    '<div class="nb-toolbar"><input class="in" id="nbSearch" value="'+esc(nbQuery)+'" placeholder="بحث بالاسم أو IP أو MAC أو الموديل أو الواجهة"><button class="nb-refresh '+(nbBusy?'spin':'')+'" data-a="nbrefresh" '+(nbBusy?'disabled':'')+'>↻</button></div>'+
+    '<small class="nb-cap">المنافذ والواجهات</small><div class="nb-strip"><button class="nb-chip '+(nbIf==='all'?'on':'')+'" data-a="nbif" data-v="all">الكل</button><button class="nb-chip '+(nbIf==='ingress'?'on':'')+'" data-a="nbif" data-v="ingress">ماعدا منفذ الدخول</button>'+ifs.map(v=>'<button class="nb-chip '+(nbIf===v?'on':'')+'" data-a="nbif" data-v="'+esc(v)+'">'+esc(v)+'</button>').join('')+'</div>'+
+    '<small class="nb-cap">موديلات الأجهزة</small><div class="nb-strip"><button class="nb-chip '+(nbModel==='all'?'on':'')+'" data-a="nbmodel" data-v="all">الكل</button>'+mods.map(([m,n])=>'<button class="nb-chip '+(nbModel===m?'on':'')+'" data-a="nbmodel" data-v="'+esc(m)+'">'+esc(m)+' · '+n+'</button>').join('')+'</div>'+
+    '<small class="nb-cap">الحالة</small><div class="nb-strip"><button class="nb-chip '+(nbStatus==='all'?'on':'')+'" data-a="nbstatus" data-v="all">الكل</button><button class="nb-chip '+(nbStatus==='active'?'on':'')+'" data-a="nbstatus" data-v="active">مفعل</button><button class="nb-chip '+(nbStatus==='sleep'?'on':'')+'" data-a="nbstatus" data-v="sleep">نائم</button><button class="nb-chip danger" data-a="nbclearsleep">مسح سجل النائمين</button></div>'+
+    '<div class="nb-count"><b>العدد: '+list.length+'</b><small>مفعل '+active+' • نائم '+(all.length-active)+'</small></div><div id="nbDeviceList" class="nb-list">'+(list.slice(0,nbLimit).map(nbCard).join('')||'<div class="em">لا توجد أجهزة مطابقة</div>')+'</div>'+
+    (list.length>nbLimit?'<button class="bt nb-more" data-a="nbmore">عرض المزيد ('+(list.length-nbLimit)+')</button>':'')+
+    '<div class="nb-bottom-tabs"><button class="'+(!nbFav?'on':'')+'" data-a="nbfavtab" data-v="all">◉ كل أجهزة البث <small>'+all.length+'</small></button><button class="'+(nbFav?'on':'')+'" data-a="nbfavtab" data-v="fav">★ أجهزة البث المفضلة</button></div>';}
   /* INTERFACES + MULTI-WAN / PCC / QUEUE TREE */
   function wanLinesHTML() {
     const E = R.ifs.filter(i => i.name && i.name[0] != '<'), mx = Math.max(1, ...E.map(i => (i.rx || 0) + (i.tx || 0)));
@@ -1772,6 +1804,7 @@
   document.addEventListener('touchstart', () => { touchActive = true; }, { passive: true });
   ['touchend', 'touchcancel'].forEach(ev => document.addEventListener(ev, () => { touchActive = false; lastScrollTs = Date.now(); }, { passive: true }));
 
+  document.addEventListener('input',e=>{if(e.target&&e.target.id==='nbSearch'){nbQuery=e.target.value;clearTimeout(nbTimer);nbTimer=setTimeout(()=>{if(pg!=='nb')return;const el=$('#nbDeviceList'),rows=nbFiltered();if(el)el.innerHTML=rows.slice(0,nbLimit).map(nbCard).join('')||'<div class="em">لا توجد أجهزة مطابقة</div>';const c=$('.nb-count b');if(c)c.textContent='العدد: '+rows.length;},150);}});
   document.addEventListener('click', async e => {
     const btn = e.target.closest('[data-a]'); if (!btn) return;
     e.stopPropagation();
@@ -1798,6 +1831,18 @@
     if (a == 'go') { close(); go(btn.dataset.p); return; }
     if (a == 'reload') { toast('تحديث…'); await poll(true); if (LD[pg]) await LD[pg](); else render(); return; }
     if (a == 'f') { F = btn.dataset.v; render(); return; }
+    if(a==='nbrefresh'){await loadBroadcastDevices();return;}
+    if(a==='nbif'){nbIf=btn.dataset.v;render();return;}if(a==='nbmodel'){nbModel=btn.dataset.v;render();return;}if(a==='nbstatus'){nbStatus=btn.dataset.v;render();return;}
+    if(a==='nbfavtab'){nbFav=btn.dataset.v==='fav';nbLimit=80;render();return;}if(a==='nbmore'){nbLimit+=80;render();return;}
+    if(a==='nbfav'||a==='nbfavdetail'){const d=nbStore.devices[decodeURIComponent(btn.dataset.key||'')];if(d){d.favorite=!d.favorite;nbWrite();if(a==='nbfavdetail')openBroadcastDetail(d.key);else render();}return;}
+    if(a==='nbdetail'){openBroadcastDetail(decodeURIComponent(btn.dataset.key||''));return;}
+    if(a==='nbopen'){const d=nbStore.devices[decodeURIComponent(btn.dataset.key||'')];if(d&&d.ip)openExt('http://'+d.ip);return;}
+    if(a==='nbcopy'||a==='nbcopyall'){const d=nbStore.devices[decodeURIComponent(btn.dataset.key||'')];if(d)copyVal(a==='nbcopyall'?[d.identity,d.model,d.ip,d['mac-address'],d.interface,d.version].filter(Boolean).join(' | '):[d.ip,d['mac-address']].filter(Boolean).join(' | '));return;}
+    if(a==='nbnote'){const d=nbStore.devices[decodeURIComponent(btn.dataset.key||'')];if(d){d.note=$('#nbNote')?.value.trim()||'';nbWrite();toast('تم حفظ التسمية');openBroadcastDetail(d.key);}return;}
+    if(a==='nbdelete'){const k=decodeURIComponent(btn.dataset.key||''),d=nbStore.devices[k];if(d&&!d.active&&confirm('حذف الجهاز النائم من السجل؟')){delete nbStore.devices[k];nbWrite();close();render();}return;}
+    if(a==='nbclearsleep'){if(confirm('مسح جميع الأجهزة النائمة من السجل المحلي؟')){Object.keys(nbStore.devices).forEach(k=>{if(!nbStore.devices[k].active)delete nbStore.devices[k];});nbWrite();render();toast('تم مسح سجل النائمين');}return;}
+    if(a==='nbping'){await pingBroadcastDevice(decodeURIComponent(btn.dataset.key||''));return;}
+
     if (a == 'ptower') { towerFilter=btn.dataset.tower||''; F='all'; render(); return; }
     if (a == 'ptowerclear') { towerFilter=''; render(); return; }
     if (a == 'more') { lim += 60; render(); return; }
