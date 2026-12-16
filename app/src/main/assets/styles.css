@@ -1341,3 +1341,9 @@ body.nv-hs-open{overflow:hidden}
 .nv-l2-result.warn{border-color:#d5a74a88;background:linear-gradient(145deg,#211b10,#15171c)}
 .nv-l2-result.warn p{color:#d8c9a7;direction:rtl;unicode-bidi:plaintext}
 .nv-l2-progress i{will-change:width}
+
+/* L2 scan failure visibility */
+.nv-l2-result.danger{border-color:#e05b5b!important;background:linear-gradient(145deg,#281719,#171619)!important;box-shadow:inset 3px 0 0 #e05b5b}
+.nv-l2-result.danger b{color:#ff8585!important}
+.nv-l2-result.danger p{color:#f0c4c4!important;white-space:pre-wrap;overflow-wrap:anywhere}
+.nv-l2-progress i{transition:width .25s ease}
