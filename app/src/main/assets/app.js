@@ -652,11 +652,11 @@
       }
     } catch (error) {
       const message = String(error && error.message || error || '');
+      const previousFailures = homePingFailures;
       recordHomePingFailure(false, /permission|not permitted|denied/i.test(message)
         ? 'لا توجد صلاحية لتنفيذ فحص Ping'
         : 'تعذّر الاتصال بالراوتر — إعادة المحاولة');
-      if (homePingFailures === 1) toast('تعذّر الاتصال بالراوتر مؤقتاً — جارٍ إعادة المحاولة');
-      if (homePingFailures >= 2) toast('انقطع الاتصال بالراوتر — لا يوجد رد');
+      if (previousFailures < 2 && homePingFailures >= 2) toast('انقطع الاتصال بالراوتر — لا يوجد رد');
     } finally {
       homePingInFlight = false;
       if (pg === 'home') paintNetworkPing();
