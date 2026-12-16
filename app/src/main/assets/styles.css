@@ -1032,3 +1032,9 @@ body[data-theme="daylight"] .ppp-compact{background:linear-gradient(145deg,#fff,
 .ppp-advanced .tower-chip{min-width:115px}
 .ppp-fab{bottom:calc(16px + env(safe-area-inset-bottom,0px));left:13px}
 @media(max-width:370px){.ppp-live-head{padding:10px}.ppp-live-counts{gap:5px}.ppp-live-counts>span{padding:7px 5px;font-size:8px}.ppp-live-counts b{font-size:14px}.ppp-live-traffic{gap:7px;padding:7px}.ppp-live-traffic>b{font-size:10px}.ppp-filter-row .stt{min-width:64px;padding:7px 8px}}
+/* Per-subscriber RouterOS live throughput ring */
+.sub-gauge .progress{transition:stroke-dashoffset .16s linear,stroke .16s linear}
+.sub-gauge .track{opacity:.42}
+.sub-gauge .gauge-value{font-variant-numeric:tabular-nums}
+.sub-speeds{font-variant-numeric:tabular-nums}
+.sub-speeds small{opacity:.72}

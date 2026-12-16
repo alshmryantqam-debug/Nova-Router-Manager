@@ -127,6 +127,8 @@
   let netPing = { ms: null, status: 'waiting', at: 0 }, netPingBusy = false;
   let autoExpiryInstalled = false;
 
+  const pppTraffic = Object.create(null);
+  let pppTrafficNames = '', pppTrafficBusy = false, pppTrafficPaintQueued = false;
   const R = { on: false, res: {}, ifs: [], act: [], hs: [], sec: [], hu: [], prof: [], pprof: [], nbr: [], um: [], files: [], id: {}, hl: [], n: {}, clk: null, liveRx: 0, liveTx: 0 };
 
   const today = () => new Date().toISOString().slice(0, 10);
@@ -204,6 +206,10 @@
         }
         if (pg === 'ppp') paintPppLive();
         const nowT = Date.now(); if (pg === 'home' && !shOn() && !touchActive && nowT - lastScrollTs > 700 && nowT - lastTrafficPaint > 900) { lastTrafficPaint = nowT; paintTrafficOnly(); }
+      } else if (streamId === 'ppp_traffic') {
+        const target = pppTrafficTargets().find(x => x.iface === String(d.name || ''));
+        if (target) pppTraffic[target.user] = { rx: Math.max(0, +d['rx-bits-per-second'] || 0), tx: Math.max(0, +d['tx-bits-per-second'] || 0), at: Date.now() };
+        schedulePppTrafficPaint();
       } else if (streamId === 'ppp_active') {
         const id = d['.id'];
         if (!id) return;
@@ -239,16 +245,68 @@
     });
   };
 
+  function pppTrafficTargets() {
+    return R.ifs.filter(i => i.name && /^<[^>]+>$/.test(i.name))
+      .map(i => ({ iface: i.name, user: i.name.replace(/^<[^-]+-/, '').replace(/>$/, '') }))
+      .filter(x => x.user && R.sec.some(s => s.name === x.user));
+  }
+  function syncPppTrafficStream() {
+    if (!NA || !NA.subscribeStream || !pushActive || useDemo) return;
+    const targets = pppTrafficTargets();
+    const names = targets.map(x => x.iface).join(',');
+    if (names === pppTrafficNames) return;
+    NA.unsubscribeStream('ppp_traffic');
+    pppTrafficNames = names;
+    if (!names) return;
+    NA.subscribeStream('ppp_traffic', JSON.stringify(['/interface/monitor-traffic', '=interface=' + names, '=.proplist=name,rx-bits-per-second,tx-bits-per-second']));
+  }
+  function applyPppTrafficRows(rows) {
+    const targets = pppTrafficTargets();
+    (Array.isArray(rows) ? rows : []).forEach(d => {
+      const target = targets.find(x => x.iface === String(d.name || ''));
+      if (target) pppTraffic[target.user] = { rx: Math.max(0, +d['rx-bits-per-second'] || 0), tx: Math.max(0, +d['tx-bits-per-second'] || 0), at: Date.now() };
+    });
+    schedulePppTrafficPaint();
+  }
+  async function pollPppTrafficRest() {
+    if (pppTrafficBusy || !R.on || pg !== 'ppp' || pushActive || useDemo) return;
+    const targets = pppTrafficTargets(); if (!targets.length) return;
+    pppTrafficBusy = true;
+    try { applyPppTrafficRows(await api('POST', 'interface/monitor-traffic', { interface: targets.map(x => x.iface).join(','), once: '' })); }
+    catch (_) {} finally { pppTrafficBusy = false; }
+  }
+  function schedulePppTrafficPaint() {
+    if (pppTrafficPaintQueued || pg !== 'ppp') return;
+    pppTrafficPaintQueued = true;
+    requestAnimationFrame(() => { pppTrafficPaintQueued = false; paintPppTraffic(); });
+  }
+  function paintPppTraffic() {
+    if (pg !== 'ppp' || !$('#lst')) return;
+    const active = new Map(R.act.map(x => [x.name, x]));
+    document.querySelectorAll('.subscriber-card[data-user]').forEach(card => {
+      const name = card.dataset.user, secret = R.sec.find(x => x.name === name), session = active.get(name);
+      if (!secret) return;
+      const traffic = pppTraffic[name], rx = traffic ? traffic.rx : 0, tx = traffic ? traffic.tx : 0;
+      const connected = !!session && secret.disabled !== 'true';
+      const speeds = card.querySelector('.sub-speeds');
+      if (speeds) speeds.innerHTML = connected ? '<span>↓ ' + (tx/1e6).toFixed(2) + ' Mbps</span><span>↑ ' + (rx/1e6).toFixed(2) + ' Mbps</span><small>تنزيل / رفع • مباشر من الراوتر</small>' : '';
+      const wrap = card.querySelector('.sub-gauge-wrap');
+      if (wrap) wrap.innerHTML = speedGauge(rx, tx, secret.profile, connected) + (connected ? '<span class="live-badge"><i></i>حي</span>' : '<span class="live-badge offline">غير متصل</span>') + (isPaid(secret) ? '<span class="paid-corner">$</span>' : '');
+    });
+  }
   function startPushStreams() {
     if (!NA || !NA.subscribeStream || !pushActive || useDemo) return;
     const wName = wanOf().name;
     if (wName) NA.subscribeStream('traffic', JSON.stringify(['/interface/monitor-traffic', '=interface=' + wName]));
     NA.subscribeStream('ppp_active', JSON.stringify(['/ppp/active/listen']));
+    syncPppTrafficStream();
   }
   function stopPushStreams() {
     if (!NA || !NA.unsubscribeStream) return;
     NA.unsubscribeStream('traffic');
     NA.unsubscribeStream('ppp_active');
+    NA.unsubscribeStream('ppp_traffic');
+    pppTrafficNames = '';
   }
 
   async function api(m, p, b, x) {
@@ -312,6 +370,7 @@
         prev[i.name] = { r, x, t };
       });
       R.res = res; R.ifs = ifs;
+      if (pushActive) syncPppTrafficStream();
       if (resArr.length > 2) { R.act = Array.isArray(resArr[2]) ? resArr[2] : []; R.hs = Array.isArray(resArr[3]) ? resArr[3] : []; }
 
       if (!pushActive || useDemo) {
@@ -745,20 +804,20 @@
   const rateBps = raw => {
     const m = String(raw || '').trim().match(/^([0-9.]+)\s*([kmg]?)/i);
     if (!m) return 0;
-    const u = (m[2] || 'k').toLowerCase();
+    const u = (m[2] || '').toLowerCase();
     return +m[1] * (u === 'g' ? 1e9 : u === 'm' ? 1e6 : u === 'k' ? 1e3 : 1);
   };
   const subscriberRateLimit = profile => {
     const p = R.pprof.find(z => z.name === profile), v = String(p && p['rate-limit'] || '').split('/');
-    return { down: rateBps(v[0]), up: rateBps(v[1] || v[0]) };
+    return { up: rateBps(v[0]), down: rateBps(v[1] || v[0]) };
   };
   const speedGauge = (rx, tx, profile, connected) => {
     const cap = subscriberRateLimit(profile);
     const raw = String(profile || '').trim().match(/([0-9]+(?:\.[0-9]+)?)\s*([kmg])?/i);
     const namedMbps = raw ? (+raw[1] * ((raw[2]||'k').toLowerCase()==='g'?1000:(raw[2]||'k').toLowerCase()==='k'?1/1024:1)) : 0;
     const planMbps = cap.down > 0 ? cap.down / 1e6 : namedMbps;
-    const currentMbps = Math.max(0, rx / 1e6);
-    const ratio = connected && planMbps > 0 ? Math.min(1, Math.max(.05, currentMbps / planMbps)) : 0;
+    const currentMbps = Math.max(0, tx / 1e6);
+    const ratio = connected && planMbps > 0 ? Math.min(1, currentMbps / planMbps) : 0;
     const color = !connected ? '#334155' : ratio >= .85 ? '#EF4444' : ratio >= .60 ? '#F59E0B' : '#10B981';
     const circumference = 2 * Math.PI * 28;
     const dashOffset = circumference * (1 - ratio);
@@ -775,10 +834,10 @@
     const on=new Map(R.act.map(x=>[x.name,x])),td=today(),d3=addd(td,3),term=q.toLowerCase(),RT={};
     R.ifs.forEach(i=>{if(i.name&&i.name[0]=='<')RT[i.name.replace(/^<[a-z0-9]+-/,'').replace(/>$/,'')]=i;});
     const SORT={exp:(a,b)=>(a.e||'9').localeCompare(b.e||'9'),name:(a,b)=>a.x.name.localeCompare(b.x.name),on:(a,b)=>(!!b.a-!!a.a)||a.x.name.localeCompare(b.x.name),rate:(a,b)=>((b.r?(b.r.tx||0)+(b.r.rx||0):-1)-(a.r?(a.r.tx||0)+(a.r.rx||0):-1))};
-    const L=R.sec.map(x=>({x,e:exp(x),a:on.get(x.name),d:+C.debt[x.name]||0,r:RT[x.name],tower:(String(x.comment||'').match(/(?:^|\s)#tower=([^;#]+)/i)||[])[1]||''})).filter(o=>(!towerFilter||o.tower===towerFilter)&&(F=='all'||(F=='on'&&!!o.a&&o.x.disabled!=='true')||(F=='idle'&&!o.a&&o.x.disabled!=='true')||(F=='exp'&&o.e&&o.e<td)||(F=='soon'&&o.e&&o.e>=td&&o.e<=d3)||(F=='debt'&&o.d>0)||(F=='off'&&o.x.disabled=='true'))&&(!term||(o.x.name+' '+(o.x.comment||'')+' '+(C.ph[o.x.name]||'')+' '+(o.x.profile||'')).toLowerCase().includes(term))).sort(SORT[so]||SORT.exp);
+    const L=R.sec.map(x=>({x,e:exp(x),a:on.get(x.name),d:+C.debt[x.name]||0,r:pppTraffic[x.name]||RT[x.name],tower:(String(x.comment||'').match(/(?:^|\s)#tower=([^;#]+)/i)||[])[1]||''})).filter(o=>(!towerFilter||o.tower===towerFilter)&&(F=='all'||(F=='on'&&!!o.a&&o.x.disabled!=='true')||(F=='idle'&&!o.a&&o.x.disabled!=='true')||(F=='exp'&&o.e&&o.e<td)||(F=='soon'&&o.e&&o.e>=td&&o.e<=d3)||(F=='debt'&&o.d>0)||(F=='off'&&o.x.disabled=='true'))&&(!term||(o.x.name+' '+(o.x.comment||'')+' '+(C.ph[o.x.name]||'')+' '+(o.x.profile||'')).toLowerCase().includes(term))).sort(SORT[so]||SORT.exp);
     const html = L.map(({x,e,a,d,r})=>{
       const c=x.disabled=='true'?'o':a?'g':'r',ex=e&&e<td,rx=a&&r?(+r.rx||0):0,tx=a&&r?(+r.tx||0):0,paid=isPaid(x);
-      return `<div class="pc subscriber-card nova-sub-card ${c} ${SEL.has(x['.id'])?'sel':''}" data-a="prow" data-id="${esc(x['.id'])}">
+      return `<div class="pc subscriber-card nova-sub-card ${c} ${SEL.has(x['.id'])?'sel':''}" data-a="prow" data-id="${esc(x['.id'])}" data-user="${esc(x.name)}">
         <div class="sub-left"><button class="sub-menu-btn" data-a="pcommand" data-id="${esc(x['.id'])}">⋮</button><button class="ping-mini" data-a="pping" data-ip="${esc(a&&a.address||'')}" data-name="${esc(x.name)}" ${!a||!a.address?'disabled':''}>فحص</button></div>
         <div class="i sub-identity"><b>${esc(x.name)}</b><small>${esc(x.profile||'default')} • ${a?'متصل منذ '+fu(a.uptime):x.disabled=='true'?'الحساب موقوف':'بانتظار الاتصال'}</small>
           <div class="tg"><span class="ch">${esc(x.profile||'default')}</span><span class="ch ${c}">${x.disabled=='true'?'معطّل':a?'متصل':'غير متصل'}</span>${paid?'<span class="ch paid-chip">$ مدفوع</span>':''}${e?`<span class="ch ${ex?'r':e<=d3?'o':''}">${ex?'منتهي':'ينتهي'} ${e.slice(5)}</span>`:''}${d>0&&canFinance()?`<span class="ch o">دين ${fmtN(d)}</span>`:''}</div>
@@ -859,6 +918,7 @@
       const lst = $('#lst');
       if (lst) lst.innerHTML = pRows();
     }
+    schedulePppTrafficPaint();
   }
 
   /* HOTSPOT (Claude 2x3 .hc2 Grid Cards + <0.5s Script Batch Injection + Offline QR!) */
@@ -1977,6 +2037,7 @@
   setTimeout(() => { $('#splash').classList.add('out'); showLockScreen(); }, 520);
 
   setInterval(() => { if (!document.hidden) poll(false); }, 3000);
+  setInterval(() => { if (!document.hidden && pg === 'ppp' && R.on && !pushActive) pollPppTrafficRest(); }, 500);
   setInterval(() => { if (!document.hidden && R.on && !netPingBusy) probeNetworkPing(); }, 1200);
   setInterval(() => { if (!document.hidden) slow(); }, 18000);
   setInterval(clockTick, 1000);
