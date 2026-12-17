@@ -1235,6 +1235,23 @@
     const profiles=await read('/ip/hotspot/user/profile/print',HS_PROFILE_FIELDS,'فشل جلب الباقات');
     return {active,users,profiles};
   }
+  function openHotspotPro() {
+    close();
+    if (useDemo || !NA || !R.on) {
+      toast('اتصل براوتر حقيقي أولاً لتشغيل إدارة الهوتسبوت');
+      return;
+    }
+    if (!window.NovaHotspotPro || typeof window.NovaHotspotPro.open !== 'function') {
+      toast('واجهة Nova Hotspot Pro غير محمّلة؛ أعد تشغيل التطبيق');
+      return;
+    }
+    window.NovaHotspotPro.open({
+      runCmd: runCmd,
+      onPauseLive: pauseHomeLive,
+      onResumeLive: resumeHomeLive
+    }).catch(ex => toast('تعذر فتح إدارة الهوتسبوت: ' + errAr(ex && ex.message || ex)));
+  }
+
   function openHotspotLauncher(){
     const root=document.querySelector('#nvHsRoot');if(!root)return;
     root.style.display='block';root.style.visibility='visible';root.style.zIndex='1200';
@@ -1970,7 +1987,7 @@
 
     if(a==='hotLauncher'){openHotspotLauncher();return;}
     if(a==='hsOverlayClose'){if(e.target.closest('.nv-hs-capsule'))return;document.querySelector('#nvHsRoot').innerHTML='';document.body.classList.remove('nv-hs-open');return;}
-    if(a==='hsManage'){document.querySelector('#nvHsRoot').innerHTML='';document.body.classList.remove('nv-hs-open');go('hot');return;}
+    if(a==='hsManage'){const launcher=document.querySelector('#nvHsRoot');if(launcher)launcher.innerHTML='';document.body.classList.remove('nv-hs-open');openHotspotPro();return;}
 
     if(a==='hsu-refresh'){hsuRefresh();return;}
     if(a==='hsu-tab'){HSU.tab=btn.dataset.v;render();return;}
@@ -2030,17 +2047,7 @@
         }).catch(ex => toast(errAr(ex && ex.message || ex)));
         return;
       }
-      if (target === 'hot') {
-        close();
-        if (useDemo || !NA || !R.on) { toast('اتصل براوتر حقيقي أولاً لتشغيل إدارة الهوتسبوت'); return; }
-        if (!window.NovaHotspotPro || typeof window.NovaHotspotPro.open !== 'function') { toast('واجهة Nova Hotspot Pro غير محمّلة'); return; }
-        window.NovaHotspotPro.open({
-          runCmd: runCmd,
-          onPauseLive: pauseHomeLive,
-          onResumeLive: resumeHomeLive
-        }).catch(ex => toast(errAr(ex && ex.message || ex)));
-        return;
-      }
+      if (target === 'hot') { openHotspotPro(); return; }
       close(); go(target); return;
     }
     if (a == 'reload') { toast('تحديث…'); await poll(true); if (LD[pg]) await LD[pg](); else render(); return; }
