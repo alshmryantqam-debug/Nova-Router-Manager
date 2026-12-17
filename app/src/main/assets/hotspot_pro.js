@@ -8,7 +8,6 @@
   'use strict';
 
   const LS_PREFS = 'nova_hotspot_prefs_v1';
-  const PAGE_SIZE = 50;
   const BYPASS_TAG = 'NOVA_HS_BYPASS';
   const P_USERS = '.id,name,password,profile,server,disabled,dynamic,default,uptime,limit-uptime,limit-bytes-total,bytes-in,bytes-out,comment';
   const P_ACTIVE = '.id,user,address,mac-address,uptime,session-time-left,bytes-in,bytes-out,server';
@@ -131,7 +130,6 @@
     userFilter: 'all',   // all | ready | used | expired | disabled
     userProfile: '',
     hostFilter: 'all',   // all | auth | bypass | unauth
-    limit: PAGE_SIZE,
     // generation state
     prefs: readPrefs(),
     genResults: [],
@@ -975,6 +973,20 @@
 .nhs-toast.ok{background:#14532D;color:#DCFCE7;border:1px solid #22C55E}
 .nhs-toast.bad{background:#7F1D1D;color:#FEE2E2;border:1px solid #EF4444}
 
+/* Readability pass aligned with PPPoE Pro. */
+.nhs-root{font-size:14.5px}
+.nhs-h1{font-size:18px}
+.nhs-st b{font-size:17px}.nhs-st span{font-size:11.5px}
+.nhs-tab{font-size:13px;padding:9px 5px}
+.nhs-search,.nhs-in{font-size:14.5px;height:44px}
+.nhs-sel-sm{font-size:13px;height:42px}
+.nhs-pill{font-size:13px;padding:7px 12px}
+.nhs-code{font-size:16px}.nhs-tag{font-size:11.5px;padding:3px 8px}
+.nhs-qbtn{width:38px;height:38px;font-size:16px}
+.nhs-btn{min-height:48px;font-size:14.5px}
+.nhs-field label{font-size:12.5px}
+.nhs-sh-title{font-size:18px}.nhs-info dt{font-size:11px}.nhs-info dd{font-size:13.5px}
+
 @media print{
   body *{visibility:hidden!important}
   .nhs-a4-grid,.nhs-a4-grid *{visibility:visible!important}
@@ -1122,7 +1134,7 @@
 
     if (S.tab === 'active') {
       const list = getFilteredActives();
-      const vis = list.slice(0, S.limit);
+      const vis = list;
       if (!vis.length) { el.innerHTML = `<div class="nhs-box">لا يوجد متصلون على الهوتسبوت حالياً.</div>`; return; }
       el.innerHTML = vis.map((a) => {
         const dl = fmtBytes(a['bytes-out']);
@@ -1146,14 +1158,13 @@
               <button type="button" class="nhs-qbtn" data-act="sheet-active" data-id="${esc(a['.id'])}" title="تحكم">⋮</button>
             </div>
           </article>`;
-      }).join('') +
-      (list.length > vis.length ? `<button type="button" class="nhs-btn nhs-btn-ghost" data-act="more">عرض المزيد (<bdi class="num">${list.length - vis.length}</bdi>)</button>` : '');
+      }).join('');
       return;
     }
 
     if (S.tab === 'users') {
       const list = getFilteredCards();
-      const vis = list.slice(0, S.limit);
+      const vis = list;
       if (!vis.length) { el.innerHTML = `<div class="nhs-box">لا توجد كروت مطابقة للبحث أو الفلتر الحالي.</div>`; return; }
       const stLabels = { ready: ['جاهز', 'ok'], used: ['شغّال', 'sky'], expired: ['منتهي', 'err'], disabled: ['معطّل', 'err'] };
       el.innerHTML = vis.map((c) => {
@@ -1178,8 +1189,7 @@
               <button type="button" class="nhs-qbtn" data-act="sheet-user" data-id="${esc(c.id)}" title="خيارات">⋮</button>
             </div>
           </article>`;
-      }).join('') +
-      (list.length > vis.length ? `<button type="button" class="nhs-btn nhs-btn-ghost" data-act="more">عرض المزيد (<bdi class="num">${list.length - vis.length}</bdi>)</button>` : '');
+      }).join('');
       return;
     }
 
@@ -1264,7 +1274,7 @@
     if (S.tab === 'profiles') {
       const profCounts = {};
       S.cards.forEach((c) => { profCounts[c.profile] = (profCounts[c.profile] || 0) + 1; });
-      const hosts = getFilteredHosts().slice(0, S.limit);
+      const hosts = getFilteredHosts();
       const bypassBindings = S.bindings.filter((b) => b.type === 'bypassed');
 
       el.innerHTML = `
@@ -1561,8 +1571,7 @@
       clearTimeout(S.searchTimer);
       S.searchTimer = setTimeout(() => {
         S.search = val;
-        S.limit = PAGE_SIZE;
-        renderMain();
+            renderMain();
       }, 150);
     }
   }
@@ -1571,7 +1580,7 @@
     const chg = e.target && e.target.dataset && e.target.dataset.chg;
     if (!chg) return;
     if (chg === 'asort') { S.activeSort = e.target.value; renderMain(); }
-    else if (chg === 'uprof') { S.userProfile = e.target.value; S.limit = PAGE_SIZE; renderMain(); }
+    else if (chg === 'uprof') { S.userProfile = e.target.value; renderMain(); }
   }
 
   function onClick(e) {
@@ -1586,10 +1595,9 @@
     if (act === 'close') close();
     else if (act === 'refresh') refresh(false);
     else if (act === 'go-gen') { S.tab = 'generate'; renderTabs(); renderControls(); renderMain(); }
-    else if (act === 'tab') { S.tab = btn.dataset.t; S.search = ''; S.limit = PAGE_SIZE; renderTabs(); renderControls(); renderMain(); }
-    else if (act === 'uflt') { S.userFilter = btn.dataset.f; S.limit = PAGE_SIZE; renderControls(); renderMain(); }
-    else if (act === 'hflt') { S.hostFilter = btn.dataset.f; S.limit = PAGE_SIZE; renderControls(); renderMain(); }
-    else if (act === 'more') { S.limit += PAGE_SIZE; renderMain(); }
+    else if (act === 'tab') { S.tab = btn.dataset.t; S.search = ''; renderTabs(); renderControls(); renderMain(); }
+    else if (act === 'uflt') { S.userFilter = btn.dataset.f; renderControls(); renderMain(); }
+    else if (act === 'hflt') { S.hostFilter = btn.dataset.f; renderControls(); renderMain(); }
     else if (act === 'copy-code') {
       e.stopPropagation();
       copyText(btn.dataset.code || '').then(() => toast(`تم نسخ الكود ${btn.dataset.code} ✓`, 'ok'));
@@ -1728,10 +1736,16 @@
     S.search = '';
     S.userFilter = 'all';
     S.userProfile = '';
-    S.limit = PAGE_SIZE;
     S.root.hidden = false;
     renderAll();
     await refresh(false);
+  }
+
+  function handleBack() {
+    if (S.modal) { S.modal = null; renderModal(); return true; }
+    if (S.sheet) { S.sheet = null; renderSheet(); return true; }
+    if (S.open) { close(); return true; }
+    return false;
   }
 
   function close() {
@@ -1751,5 +1765,5 @@
     }
   }
 
-  w.NovaHotspotPro = { open, close, refresh };
+  w.NovaHotspotPro = { open, close, refresh, handleBack };
 })(window, document);

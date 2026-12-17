@@ -976,7 +976,7 @@
       ['act', 'الأكتف', 'phone', 'bg-grad', '', 'c_act', true],
       ['ppp', 'البرودباند', 'router', '', '', 'c_ppp', canFinance() || canTech()],
       ['um', 'يوزر منجر', 'usersf', '', '', '', isOwner()],
-      ['hotLauncher', 'هوتسبوت', 'ticketf', 'bg-grad', '', 'c_hot', canFinance()],
+      ['hot', 'هوتسبوت', 'ticketf', 'bg-grad', '', 'c_hot', canFinance()],
       ['tools', 'الإضافات و CLI', 'term', 'bg-grad', '', '', canTech()],
       ['bk', 'نسخة ومزامنة DB', 'hdd', '', 'outline', '', isOwner()],
       ['sales', 'المبيعات والمعتمدين', 'chartup', '', 'outline', '', canFinance()],
@@ -1202,7 +1202,6 @@
   }
 
   /* Nova Hotspot: single launcher + explicit Binary API reads and visible failures. */
-  function nvHsCapsule(icon,title,desc,tone,action){const paths={users:'<path d="M16 20v-1.5a4.5 4.5 0 0 0-4.5-4.5h-3A4.5 4.5 0 0 0 4 18.5V20M10 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm7-6.5a3.5 3.5 0 0 1 0 6.8M18 14a4.5 4.5 0 0 1 3 4.25"/>',add:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 9h4m-2-2v4m6 2h3"/>',print:'<path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M7 14h10v7H7z"/>',stack:'<rect x="3" y="4" width="13" height="16" rx="2"/><path d="M8 8h3m-3 4h3m5-4h5v12h-5"/>',radar:'<circle cx="12" cy="12" r="8.5"/><path d="M12 12 18 6M12 4v2m8 6h-2M4 12h2m6 8v-2"/>'};return '<button class="nv-hs-capsule '+tone+'" data-a="'+action+'"><span class="nv-hs-medal"><svg viewBox="0 0 24 24">'+paths[icon]+'</svg></span><span class="nv-hs-copy"><b>'+title+'</b><small>'+desc+'</small></span><i class="nv-hs-arrow">‹</i></button>';}
   const HSU={tab:'users',filter:'all',profile:'*',sort:'new',query:'',limit:40,selected:new Set(),hidden:new Set(),rows:[],active:[],profiles:[],scheduler:[],busy:false,loading:false,error:'',bulkStop:false,bulkRunning:false};
   const HS_USER_FIELDS='.id,name,password,profile,uptime,bytes-in,bytes-out,limit-uptime,limit-bytes-total,disabled,mac-address,comment';
   const HS_ACTIVE_FIELDS='.id,name,address,mac-address,uptime,bytes-in,bytes-out,server';
@@ -1235,37 +1234,42 @@
     const profiles=await read('/ip/hotspot/user/profile/print',HS_PROFILE_FIELDS,'فشل جلب الباقات');
     return {active,users,profiles};
   }
-  function openHotspotPro() {
-    close();
-    if (!window.NovaHotspotPro || typeof window.NovaHotspotPro.open !== 'function') {
-      toast('واجهة Nova Hotspot Pro غير محمّلة؛ أعد تشغيل التطبيق');
-      return;
+  function showNovaHotspotLoadError(error) {
+    const message = 'تعذر تحميل شاشة الهوتسبوت: ' + String(error && error.message || error || 'ملف hotspot_pro.js غير محمّل');
+    let box = document.getElementById('nova-hotspot-load-error');
+    if (!box) {
+      box = document.createElement('div'); box.id = 'nova-hotspot-load-error';
+      box.setAttribute('role', 'alert');
+      box.style.cssText = 'position:fixed;z-index:2147483647;inset:12px 12px auto;padding:16px;border:2px solid #ef4444;border-radius:14px;background:#450a0a;color:#fff;font:700 15px/1.7 sans-serif;text-align:right;box-shadow:0 8px 30px #0009';
+      document.body.appendChild(box);
     }
-    // استخدم محوّل RouterOS نفسه المعتمد في NovaPppoePro، مع الحفاظ على حارس الاتصال الحقيقي.
-    if (useDemo || !NA || typeof NA.cmd !== 'function') {
-      toast('اتصل براوتر حقيقي أولاً لقراءة بيانات الهوتسبوت');
-      return;
-    }
-    Promise.resolve(window.NovaHotspotPro.open({
-      runCmd: runCmd,
-      onPauseLive: pauseHomeLive,
-      onResumeLive: resumeHomeLive
-    })).catch(ex => toast('تعذر فتح إدارة الهوتسبوت: ' + errAr(ex && ex.message || ex)));
+    box.textContent = message;
+    try { window.alert(message); } catch (_) {}
   }
 
-  function openHotspotLauncher(){
-    const root=document.querySelector('#nvHsRoot');if(!root)return;
-    root.style.display='block';root.style.visibility='visible';root.style.zIndex='1200';
-    root.innerHTML='<div class="nv-hs-overlay" data-a="hsOverlayClose"><section class="nv-hs-panel" role="dialog" aria-modal="true"><div class="nv-hs-count" id="nvHsCount"><b>بوابة الهوتسبوت</b><span>متصل '+(R.hs||[]).length+' • إجمالي '+(R.hu||[]).length+'</span></div><div id="nvHsLoadState" class="nv-hs-load-state">جارٍ جلب بيانات الهوتسبوت من الراوتر…</div><div class="nv-hs-capsules">'+
-      nvHsCapsule('users','المشتركون والباقات','الجلسات والكروت والباقات','blue','hsManage')+
-      nvHsCapsule('add','بطاقة واحدة هوتسبوت','إنشاء بطاقة ومشاركتها فوراً','emerald','hsSingle')+
-      nvHsCapsule('print','طباعة سريعة هوتسبوت','إنشاء دفعة وتجهيزها للطباعة','amber','hsQuick')+'<div class="nv-hs-separator"></div>'+
-      nvHsCapsule('stack','طباعة متقدمة هوتسبوت','إعداد القالب والبيانات والصفحة','violet','hsAdvanced')+
-      nvHsCapsule('radar','بحث عن مشاكل هوتسبوت','فحص الخادم والعناوين والكروت','red','hsDiagnose')+'</div><button class="nv-hs-close" data-a="hsOverlayClose">إغلاق</button></section></div>';
-    requestAnimationFrame(()=>root.querySelector('.nv-hs-overlay')?.classList.add('on'));document.body.classList.add('nv-hs-open');
-    if(!R.on){const state=root.querySelector('#nvHsLoadState');if(state)state.textContent='اتصل بالراوتر أولاً لقراءة بيانات الهوتسبوت.';return;}
-    (async()=>{try{const data=await hotspotSnapshot();R.hs=data.active;R.hu=data.users;R.prof=data.profiles;const count=root.querySelector('#nvHsCount');if(count)count.innerHTML='<b>بوابة الهوتسبوت</b><span>متصل '+R.hs.length+' • إجمالي '+R.hu.length+'</span>';const state=root.querySelector('#nvHsLoadState');if(state)state.remove();}catch(ex){const state=root.querySelector('#nvHsLoadState');if(state){state.classList.add('error');state.textContent='تعذر تحميل بيانات الهوتسبوت: '+String(ex&&ex.message||ex);}}})();
+  function openNovaHotspot() {
+    try {
+      close();
+      const legacyRoot = document.getElementById('nvHsRoot');
+      if (legacyRoot) legacyRoot.innerHTML = '';
+      document.body.classList.remove('nv-hs-open');
+      if (!window.NovaHotspotPro || typeof window.NovaHotspotPro.open !== 'function') {
+        showNovaHotspotLoadError(new Error('window.NovaHotspotPro غير معرّف؛ تحقق من تحميل hotspot_pro.js'));
+        return false;
+      }
+      if (useDemo || !NA || typeof NA.cmd !== 'function') {
+        showNovaHotspotLoadError(new Error('جسر RouterOS الحقيقي NA.cmd غير متاح أو لم يتم الاتصال بالراوتر'));
+        return false;
+      }
+      const result = window.NovaHotspotPro.open({ runCmd: runCmd, onPauseLive: pauseHomeLive, onResumeLive: resumeHomeLive });
+      Promise.resolve(result).then(() => {
+        const errorBox = document.getElementById('nova-hotspot-load-error'); if (errorBox) errorBox.remove();
+      }).catch(showNovaHotspotLoadError);
+      return true;
+    } catch (error) { showNovaHotspotLoadError(error); return false; }
   }
+
+  /* Legacy #nvHsRoot launcher disabled; all hotspot entry points use NovaHotspotPro. */
   function parseHotspotCommentDates(comment){
     const src=String(comment||'').replace(/[\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim(),hits=[];
     const month={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
@@ -1666,6 +1670,7 @@
   }
 
   function go(p) {
+    if (p === 'hot') { openNovaHotspot(); return; }
     if (p !== 'home') stopHomePingLoop();
     buzz(); SEL.clear(); pg = p; F = 'all'; q = ''; lim = 60;
     window.scrollTo(0, 0); render();
@@ -1963,6 +1968,20 @@
   ['touchend', 'touchcancel'].forEach(ev => document.addEventListener(ev, () => { touchActive = false; lastScrollTs = Date.now(); }, { passive: true }));
 
   document.addEventListener('input',e=>{if(e.target&&e.target.id==='nbSearch'){nbQuery=e.target.value;clearTimeout(nbTimer);nbTimer=setTimeout(()=>{if(pg!=='nb')return;const el=$('#nbDeviceList'),rows=nbFiltered();if(el)el.innerHTML=rows.slice(0,nbLimit).map(nbCard).join('')||'<div class="em">لا توجد أجهزة مطابقة</div>';const c=$('.nb-count b');if(c)c.textContent='العدد: '+rows.length;},150);}});
+  // Capture hotspot taps before legacy delegated handlers can route into nvHsRoot / nv-hsu.
+  document.addEventListener('click', function (event) {
+    const target = event.target && event.target.closest ? event.target.closest('button,a,[role="button"],[data-a],[data-go]') : null;
+    if (!target || target.closest('#nhs-root')) return;
+    const action = String(target.dataset.a || '');
+    const hotspotAction = target.dataset.p === 'hot' || target.dataset.go === 'hs' || action === 'hotLauncher' || action === 'hsManage' || /^hs(?:u-|Single|Quick|Advanced|Diagnose|Overlay)/.test(action);
+    const card = target.closest('#app .service-card');
+    const hotspotCard = !!(card && /الهوتسبوت|هوتسبوت/.test(card.textContent || ''));
+    if (!hotspotAction && !hotspotCard) return;
+    event.preventDefault(); event.stopPropagation();
+    if (event.stopImmediatePropagation) event.stopImmediatePropagation();
+    openNovaHotspot();
+  }, true);
+
   document.addEventListener('click', async e => {
     const btn = e.target.closest('[data-a]'); if (!btn) return;
     e.stopPropagation();
@@ -1986,9 +2005,7 @@
       return;
     }
 
-    if(a==='hotLauncher'){openHotspotLauncher();return;}
-    if(a==='hsOverlayClose'){if(e.target.closest('.nv-hs-capsule'))return;document.querySelector('#nvHsRoot').innerHTML='';document.body.classList.remove('nv-hs-open');return;}
-    if(a==='hsManage'){const launcher=document.querySelector('#nvHsRoot');if(launcher)launcher.innerHTML='';document.body.classList.remove('nv-hs-open');openHotspotPro();return;}
+    if(a==='hotLauncher' || a==='hsManage' || a==='hsOverlayClose'){openNovaHotspot();return;}
 
     if(a==='hsu-refresh'){hsuRefresh();return;}
     if(a==='hsu-tab'){HSU.tab=btn.dataset.v;render();return;}
@@ -2048,7 +2065,7 @@
         }).catch(ex => toast(errAr(ex && ex.message || ex)));
         return;
       }
-      if (target === 'hot') { openHotspotPro(); return; }
+      if (target === 'hot') { openNovaHotspot(); return; }
       close(); go(target); return;
     }
     if (a == 'reload') { toast('تحديث…'); await poll(true); if (LD[pg]) await LD[pg](); else render(); return; }

@@ -86,6 +86,7 @@ class MainActivity : AppCompatActivity() {
                 val backScript = """
                     (function () {
                         const safely = (fn) => { try { return fn() === true; } catch (_) { return false; } };
+                        if (safely(() => window.NovaHotspotPro && window.NovaHotspotPro.handleBack && window.NovaHotspotPro.handleBack())) return true;
                         if (safely(() => window.NovaPppoePro && window.NovaPppoePro.handleBack && window.NovaPppoePro.handleBack())) return true;
                         if (window.NovaHotspotPro && document.getElementById('nhs-root')) {
                             try { window.NovaHotspotPro.close(); return true; } catch (_) {}
