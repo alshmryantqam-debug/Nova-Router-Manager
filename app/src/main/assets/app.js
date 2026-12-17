@@ -1207,6 +1207,15 @@
   const HS_USER_FIELDS='.id,name,password,profile,uptime,bytes-in,bytes-out,limit-uptime,limit-bytes-total,disabled,mac-address,comment';
   const HS_ACTIVE_FIELDS='.id,name,address,mac-address,uptime,bytes-in,bytes-out,server';
   const HS_PROFILE_FIELDS='.id,name,rate-limit,shared-users,session-timeout,idle-timeout,keepalive-timeout,status-autorefresh';
+  function showHotspotRuntimeError(error){
+    if(pg!=='hot')return;
+    const page=document.querySelector('.nv-hsu-page')||document.querySelector('#app');if(!page)return;
+    let box=document.querySelector('#nvhsu-runtime-error');
+    if(!box){box=document.createElement('div');box.id='nvhsu-runtime-error';box.className='nv-hsu-error';box.setAttribute('role','alert');page.prepend(box);}
+    box.textContent='خطأ JavaScript أثناء عرض الهوتسبوت: '+String(error&&error.message||error||'خطأ غير معروف');
+  }
+  window.addEventListener('error',event=>showHotspotRuntimeError(event.error||event.message));
+  window.addEventListener('unhandledrejection',event=>showHotspotRuntimeError(event.reason));
   async function hotspotRead(command,fields){
     const path=String(command||'');
     if(!path.startsWith('/'))throw new Error('مسار الهوتسبوت يجب أن يبدأ بـ /');
@@ -1607,7 +1616,10 @@
       paintHome(); clockTick(); startHomePingLoop();
       return;
     }
-    $('#app').innerHTML = '<div class="pg">' + (err && pg != 'rt' ? `<div class="al bad">${ic('warn')} ${esc(err)}</div>` : '') + (map[pg] ? map[pg]() : '') + '</div>';
+    let pageMarkup='';
+    try { pageMarkup=map[pg]?map[pg]() : ''; }
+    catch(ex) { if(pg!=='hot')throw ex; pageMarkup='<section class="nv-hsu-page"><div class="nv-hsu-error" role="alert">خطأ JavaScript أثناء تجهيز شاشة الهوتسبوت: '+esc(ex&&ex.message||ex)+'</div></section>'; }
+    $('#app').innerHTML = '<div class="pg">' + (err && pg != 'rt' ? `<div class="al bad">${ic('warn')} ${esc(err)}</div>` : '') + pageMarkup + '</div>';
     if (pg === 'hot') {
       hsuRender(true);
       const hq=document.querySelector('#nvhsu-query');
