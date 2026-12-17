@@ -305,12 +305,15 @@
       await withLive(async () => {
         let actRes = await api('/ip/hotspot/active/print', { '.proplist': P_ACTIVE }, 25000);
         if (!actRes.ok) actRes = await api('/ip/hotspot/active/print', {}, 25000);
-        if (!actRes.ok) throw new Error(actRes.error);
+        if (!actRes.ok) throw new Error('تعذرت قراءة الجلسات النشطة (/ip/hotspot/active/print): ' + actRes.error);
         S.actives = actRes.data;
 
         let usrRes = await api('/ip/hotspot/user/print', { '.proplist': P_USERS }, 45000);
         if (!usrRes.ok) usrRes = await api('/ip/hotspot/user/print', {}, 45000);
-        if (usrRes.ok) S.users = usrRes.data;
+        // لا نعتبر فشل قراءة البطاقات نجاحاً مع قائمة فارغة؛ هذا كان يخفي خطأ الراوتر
+        // ويحوّل فشل الأمر إلى شاشة تبدو وكأنها لا تحتوي على أي حسابات.
+        if (!usrRes.ok) throw new Error('تعذرت قراءة بطاقات الهوتسبوت (/ip/hotspot/user/print): ' + usrRes.error);
+        S.users = usrRes.data;
 
         const profRes = await api('/ip/hotspot/user/profile/print', {}, 20000);
         if (profRes.ok) S.profiles = profRes.data;
