@@ -193,31 +193,33 @@
   /* -------------------- محلل تعليقات الراوتر الذكي -------------------- */
   function parseComment(raw, storedMeta) {
     let text = String(raw || '').trim();
-    let tower = '', price = '', expiry = '', gps = '';
-
+    let tower = '', price = '', expiry = '', gps = '', scriptTail = '';
     text = text.replace(/#tower\s*[=:]\s*([^\n#]+)/i, (_, val) => { tower = val.trim(); return ''; });
     text = text.replace(/#gps\s*[=:]\s*([-\d.]+\s*,\s*[-\d.]+)/i, (_, val) => { gps = val.replace(/\s+/g, ''); return ''; });
-    text = text.replace(/#exp\s*[=:]\s*(\d{4}-\d{1,2}-\d{1,2})/i, (_, val) => { expiry = val.trim(); return ''; });
-
+    text = text.replace(/#exp\s*[=:]\s*(\d{4}-\d{1,2}-\d{1,2})(;0;\d{2}:\d{2}:\d{2})?/i, (_, val, tail) => { expiry = val.trim(); scriptTail = tail || ''; return ''; });
     if (!expiry) {
-      const isoM = text.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
+      const scriptedDate = text.match(/\b(20\d{2}-\d{2}-\d{2})(;0;\d{2}:\d{2}:\d{2})/);
+      if (scriptedDate) {
+        expiry = scriptedDate[1];
+        scriptTail = scriptedDate[2];
+        text = text.replace(scriptedDate[0], '');
+      }
+      const isoM = expiry ? null : text.match(/\b(20\d{2}-\d{2}-\d{2})\b/);
       if (isoM) { expiry = isoM[1]; text = text.replace(isoM[0], ''); }
-      else {
+      else if (!expiry) {
         const dmyM = text.match(/\b(\d{2})-(\d{2})-(20\d{2})\b/);
-        if (dmyM) { expiry = `${dmyM[3]}-${dmyM[2]}-${dmyM[1]}`; text = text.replace(dmyM[0], ''); }
+        if (dmyM) {
+          expiry = dmyM[3] + '-' + dmyM[2] + '-' + dmyM[1];
+          text = text.replace(dmyM[0], '');
+        }
       }
     }
-
-    text = text.replace(/(\d+(?:\.\d+)?)\s*\$|\$\s*(\d+(?:\.\d+)?)/, (_, a, b) => {
-      price = a || b || '';
-      return '';
-    });
-
+    text = text.replace(/(\d+(?:\.\d+)?)\s*\$|\$\s*(\d+(?:\.\d+)?)/, (_, a, b) => { price = a || b || ''; return ''; });
     const cleanName = text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
     const m = storedMeta || {};
-
     return {
       fullName: cleanName || m.fullName || '',
+      scriptTail: scriptTail || m.scriptTail || '',
       tower: tower || m.tower || '',
       price: price || (m.price !== undefined && m.price !== '' ? String(m.price) : ''),
       expiry: expiry || m.expiry || '',
@@ -231,11 +233,12 @@
   function composeComment(info) {
     const p1 = [];
     if (info.fullName) p1.push(info.fullName.trim());
-    if (info.price) p1.push(`${String(info.price).replace(/\$/g, '').trim()}$`);
+    if (info.price) p1.push(String(info.price).replace(/\$/g, '').trim() + '$');
+    if (info.expiry && info.scriptTail) p1.push(info.expiry.trim() + info.scriptTail);
     const tags = [];
-    if (info.tower) tags.push(`#tower=${info.tower.trim()}`);
-    if (info.expiry) tags.push(`#exp=${info.expiry.trim()}`);
-    if (info.gps) tags.push(`#gps=${info.gps.trim()}`);
+    if (info.tower) tags.push('#tower=' + info.tower.trim());
+    if (info.expiry && !info.scriptTail) tags.push('#exp=' + info.expiry.trim());
+    if (info.gps) tags.push('#gps=' + info.gps.trim());
     return [p1.join(' '), tags.join(' ')].filter(Boolean).join('\n');
   }
 
@@ -619,6 +622,7 @@
     const ok = await runAction(async () => {
       const updatedInfo = {
         fullName: item.fullName,
+        scriptTail: item.scriptTail || '',
         price: String(amtNum),
         tower: item.tower,
         expiry: newExpiry,
@@ -737,6 +741,7 @@
     const ok = await runAction(async () => {
       const meta = {
         fullName: form.fullName,
+        scriptTail: item.scriptTail || '',
         price: form.price,
         tower: form.tower,
         expiry: form.expiry,
