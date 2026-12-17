@@ -12,7 +12,6 @@
   const LS_PAY = 'nova_pppoe_payments_v3';
   const LS_PAY_OLD = 'nova_pppoe_payments_v2';
   const TURBO_TAG = 'NOVA_PPP_TURBO:';
-  const PAGE_SIZE = 50;
   const RING_C = 113.1; // 2 * PI * 18
 
   const P_SECRET = '.id,name,password,profile,service,disabled,caller-id,remote-address,comment,last-logged-out';
@@ -294,7 +293,6 @@
     search: '',
     filter: 'all',
     towerFilter: '',
-    limit: PAGE_SIZE,
     sheetUser: null,
     detailUser: null,
     modal: null,
@@ -303,7 +301,7 @@
     liveTimer: null,
     liveRunning: false,
     liveInFlight: false,
-    liveSnapshot: null,
+    prevIfSnap: null,
     historyGuard: false,
     inPopState: false,
     ignoreNextPop: false
@@ -436,6 +434,7 @@
         uptime: act ? (act.uptime || '') : '',
         uptimeShort: act ? fmtUptime(act.uptime) : '',
         fullName: info.fullName,
+        scriptTail: info.scriptTail || '',
         tower: info.tower,
         price: info.price,
         expiry: info.expiry,
@@ -473,6 +472,7 @@
         uptime: act.uptime || '',
         uptimeShort: fmtUptime(act.uptime),
         fullName: info.fullName,
+        scriptTail: info.scriptTail || '',
         tower: info.tower,
         price: info.price,
         expiry: info.expiry,
@@ -524,54 +524,47 @@
     S.liveRunning = false;
     if (S.liveTimer !== null) clearTimeout(S.liveTimer);
     S.liveTimer = null;
-    S.liveSnapshot = null;
   }
-
+  function scheduleLiveTick(delay) {
+    if (!S.liveRunning || !S.open || S.liveTimer !== null) return;
+    S.liveTimer = setTimeout(() => { S.liveTimer = null; liveLoopTick(); }, delay);
+  }
   async function liveLoopTick() {
     if (!S.liveRunning || !S.open) return;
-    if (S.busy || S.measuring || S.modal || S.sheetUser || S.detailUser) { stopLiveLoop(); return; }
+    if (S.busy || S.measuring || S.modal || S.sheetUser || S.detailUser || S.liveInFlight) {
+      scheduleLiveTick(1000); return;
+    }
     S.liveInFlight = true;
+    let retryDelay = 1000;
     try {
       await withLive(async () => {
-        let res = await api('/interface/print', { '.proplist': 'name,rx-byte,tx-byte' }, 10000);
-        if (!res.ok) res = await api('/interface/print', {}, 10000);
+        const res = await api('/interface/print', { '.proplist': 'name,rx-byte,tx-byte' }, 10000);
         if (!res.ok) throw new Error(res.error);
-        const now = Date.now();
-        const previous = S.liveSnapshot;
-        const previousMap = new Map((previous && previous.rows || []).map((row) => [row.name, row]));
-        const elapsed = previous ? Math.max(0.25, (now - previous.at) / 1000) : 0;
-        const next = {};
+        const now = Date.now(), prevSnap = S.prevIfSnap;
+        const dt = prevSnap ? Math.max(0.4, (now - prevSnap.at) / 1000) : 0;
+        const nextMap = new Map(), nextSpeeds = {};
         let sumDl = 0, sumUl = 0;
         for (const row of res.data) {
-          const user = parsePppIfName(row.name);
+          const ifName = String(row.name || ''), rx = num(row['rx-byte']), tx = num(row['tx-byte']);
+          nextMap.set(ifName, { rx, tx });
+          const user = parsePppIfName(ifName);
           if (!user) continue;
-          const prev = previousMap.get(row.name);
-          const dlBps = prev ? Math.round(Math.max(0, num(row['tx-byte']) - num(prev['tx-byte'])) * 8 / elapsed) : 0;
-          const ulBps = prev ? Math.round(Math.max(0, num(row['rx-byte']) - num(prev['rx-byte'])) * 8 / elapsed) : 0;
-          sumDl += dlBps;
-          sumUl += ulBps;
-          next[user] = { dlBps, ulBps, txTotal: num(row['tx-byte']), rxTotal: num(row['rx-byte']) };
+          const prev = prevSnap && prevSnap.map ? prevSnap.map.get(ifName) : null;
+          const dlBps = prev ? Math.round(Math.max(0, tx - prev.tx) * 8 / dt) : 0;
+          const ulBps = prev ? Math.round(Math.max(0, rx - prev.rx) * 8 / dt) : 0;
+          sumDl += dlBps; sumUl += ulBps;
+          nextSpeeds[user] = { dlBps, ulBps, txTotal: tx, rxTotal: rx };
         }
-        S.liveSnapshot = { at: now, rows: res.data };
-        S.speeds = next;
-        S.totalDlBps = sumDl;
-        S.totalUlBps = sumUl;
+        S.prevIfSnap = { at: now, map: nextMap };
+        S.speeds = nextSpeeds; S.totalDlBps = sumDl; S.totalUlBps = sumUl;
         paintLiveSpeeds();
       });
-    } catch (_) {
-      // Failed samples retry on the next serial pass.
-    } finally {
-      S.liveInFlight = false;
-      if (S.liveRunning && S.open && !S.modal && !S.sheetUser && !S.detailUser && !S.busy) {
-        S.liveTimer = setTimeout(liveLoopTick, 2500);
-      }
-    }
+    } catch (_) { retryDelay = 2000; }
+    finally { S.liveInFlight = false; scheduleLiveTick(retryDelay); }
   }
-
   function startLiveLoop() {
     if (!S.open || S.liveRunning || S.busy || S.measuring || S.modal || S.sheetUser || S.detailUser) return;
-    S.liveRunning = true;
-    liveLoopTick();
+    S.liveRunning = true; liveLoopTick();
   }
 
   /* -------------------- الجلب والسرعة الحية -------------------- */  async function refresh(silent = false) {
@@ -720,47 +713,81 @@
     if (ok) await refresh(true);
   }
 
-  async function applyPaymentAndRenew(user, amount, newExpiry) {
+  async function applyPaymentAndRenew(user, amount, daysValue, enableIfDisabled) {
     const item = findItem(user);
     if (!item) return;
-    const amtNum = parseFloat(String(amount || '').replace(',', '.'));
-    if (!Number.isFinite(amtNum) || amtNum <= 0) { toast('أدخل مبلغاً صحيحاً', 'err'); return; }
-
+    const amtNum = parseFloat(String(amount == null ? '' : amount).replace(',', '.'));
+    if (!Number.isFinite(amtNum) || amtNum <= 0) {
+      if (S.modal) { S.modal.error = 'أدخل مبلغاً مستلماً صحيحاً أكبر من صفر.'; renderModal(); } return;
+    }
+    const rawDays = String(daysValue == null ? '' : daysValue).trim();
+    const days = rawDays === '' ? 0 : Number(rawDays);
+    if (!Number.isFinite(days) || days < 0 || !Number.isInteger(days)) {
+      if (S.modal) { S.modal.error = 'عدد أيام التمديد يجب أن يكون صفراً أو عدداً صحيحاً موجباً.'; renderModal(); } return;
+    }
+    const payOnly = days === 0;
+    const base = S.modal && S.modal.payBase === 'today' ? 'today' : 'expiry';
+    const newExpiry = payOnly ? item.expiry : addDaysISO(base === 'today' ? '' : item.expiry, days);
+    const shouldEnable = Boolean(enableIfDisabled && item.disabled);
+    if (!payOnly && !item.id) {
+      if (S.modal) { S.modal.error = 'لا يمكن تمديد الاشتراك: لم يصل معرّف PPP Secret (.id) من الراوتر لهذا الحساب.'; renderModal(); } return;
+    }
+    if (shouldEnable && !item.id) {
+      if (S.modal) { S.modal.error = 'تعذّر تفعيل الحساب: معرّف PPP Secret (.id) غير متوفر.'; renderModal(); } return;
+    }
+    let operationError = '';
     const ok = await runAction(async () => {
-      const updatedInfo = {
-        fullName: item.fullName,
-        scriptTail: item.scriptTail || '',
-        price: String(amtNum),
-        tower: item.tower,
-        expiry: newExpiry,
-        gps: item.gps,
-        phone: item.phone,
-        routerPort: item.routerPort,
-        paidAt: fmtDateISO(new Date())
-      };
-      saveUserMeta(user, updatedInfo);
-
-      if (item.id) {
-        const params = { '.id': item.id, comment: composeComment(updatedInfo) };
-        if (item.disabled) params.disabled = 'no';
-        await must('/ppp/secret/set', params);
+      if (payOnly) {
+        if (shouldEnable) await must('/ppp/secret/set', { '.id': item.id, disabled: 'no' });
+      } else {
+        const updatedInfo = {
+          fullName: sanitizeName(item.fullName || user), scriptTail: item.scriptTail || '',
+          price: String(amtNum), tower: item.tower || '', expiry: newExpiry,
+          gps: item.gps || '', phone: item.phone || '', routerPort: item.routerPort || '80',
+          paidAt: fmtDateISO(new Date())
+        };
+        const safeComment = composeComment(updatedInfo).replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+        try {
+          await must('/ppp/secret/set', { '.id': item.id, comment: safeComment, ...(shouldEnable ? { disabled: 'no' } : {}) });
+        } catch (e) { operationError = errText(e); throw e; }
+        saveUserMeta(user, updatedInfo);
+        item.price = String(amtNum); item.expiry = newExpiry;
+        item.scriptTail = updatedInfo.scriptTail; item.expState = expiryState(newExpiry);
       }
-
+      if (payOnly && shouldEnable) item.disabled = false;
+      const now = new Date(), date = fmtDateISO(now);
+      const time = now.toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit' });
       addPaymentRecord({
-        user,
-        fullName: item.fullName || user,
-        amount: amtNum,
-        expiry: newExpiry,
-        date: fmtDateISO(new Date()),
-        time: new Date().toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit' })
+        user, fullName: item.fullName || user, amount: amtNum,
+        expiry: payOnly ? (item.expiry || '') : newExpiry, date, time,
+        type: payOnly ? 'pay-only' : 'renewal', days: payOnly ? 0 : days
       });
-
-      const receiptItem = Object.assign({}, item, { price: String(amtNum), expiry: newExpiry });
-      await copyText(buildWhatsAppText(receiptItem, 'receipt'));
-      S.modal = null;
-      toast(`تم التجديد حتى ${newExpiry} ونسخ إيصال الواتساب ✓`, 'ok');
+      const receipt = payOnly ? [
+        '💵 *إيصال استلام دفعة إنترنت*',
+        'المشترك: ' + (item.fullName || user) + ' (' + user + ')',
+        'المبلغ المستلم: ' + amtNum + '$',
+        'تم تسجيل الدفع فقط دون تغيير تاريخ الانتهاء.',
+        'التاريخ: ' + date + ' • الوقت: ' + time
+      ].join('\n') : [
+        '✅ *إيصال دفع وتمديد اشتراك الإنترنت*',
+        'المشترك: ' + (item.fullName || user) + ' (' + user + ')',
+        'المبلغ المستلم: ' + amtNum + '$',
+        'مدة التمديد: ' + days + ' يوم',
+        'تاريخ الانتهاء الجديد: ' + newExpiry,
+        'شكراً لثقتكم بنا 🌟'
+      ].join('\n');
+      await copyText(receipt);
+      S.modal = null; renderAll();
+      toast(payOnly ? 'تم تسجيل الدفعة ونسخ إيصال الواتساب ✓' : 'تم الدفع والتمديد حتى ' + newExpiry + ' ونسخ الإيصال ✓', 'ok');
     });
-    if (ok) await refresh(true);
+    if (!ok) {
+      if (S.modal && S.modal.type === 'pay') {
+        S.modal.error = operationError || 'فشل حفظ العملية على الراوتر. لم يتم تسجيل دفعة محلية.';
+        renderModal();
+      } return;
+    }
+    renderAll();
+    if (!payOnly || shouldEnable) await refresh(true);
   }
 
   async function changeUserProfile(user, newProfile, reconnect) {
@@ -1331,15 +1358,11 @@
       return;
     }
     const filtered = getFilteredItems();
-    const visible = filtered.slice(0, S.limit);
-    if (!visible.length) {
+    if (!filtered.length) {
       el.innerHTML = `<div class="nppp-box">لا توجد نتائج مطابقة للبحث أو الفلتر الحالي.</div>`;
       return;
     }
-    el.innerHTML = visible.map(cardHTML).join('') +
-      (filtered.length > visible.length
-        ? `<button type="button" class="nppp-btn nppp-btn-ghost" data-act="more">عرض المزيد (<bdi class="num">${filtered.length - visible.length}</bdi> متبقي)</button>`
-        : '');
+    el.innerHTML = filtered.map(cardHTML).join('');
   }
 
   function renderSheet() {
@@ -1372,7 +1395,7 @@
           </div>
 
           <button type="button" class="nppp-btn nppp-btn-ok" data-act="open-pay" data-u="${esc(x.name)}">
-            💵 تسجيل الدفع وتجديد 30 يوماً
+            💵 تسجيل الدفع / التمديد
           </button>
           <button type="button" class="nppp-btn nppp-btn-gold" data-act="open-detail" data-u="${esc(x.name)}">
             📋 التفاصيل الكاملة وسجل الدفعات
@@ -1504,19 +1527,42 @@
     if (m.type === 'pay') {
       const x = findItem(m.user);
       if (!x) { host.innerHTML = ''; return; }
-      const nextExp = addDaysISO(x.expiry, 30);
+      const payBase = m.payBase || 'expiry';
+      const days = Number(m.payDays == null ? 0 : m.payDays);
+      const previewExpiry = days > 0 ? addDaysISO(payBase === 'today' ? '' : x.expiry, days) : '';
       host.innerHTML = `
-        <div class="nppp-ov" data-act="close-modal">
-          <div class="nppp-sh" data-stop="1">
-            <div class="nppp-grab"></div>
-            <div class="nppp-sh-title" style="margin-bottom:10px">تسجيل الدفع وتجديد 30 يوماً</div>
-            <div class="nppp-field"><label>المشترك</label><div style="font-weight:800;color:var(--g1)"><bdi>${esc(x.name)}</bdi>${x.fullName ? ' — ' + esc(x.fullName) : ''}</div></div>
-            <div class="nppp-field"><label>المبلغ المستلم ($)</label><input id="nppp-pay-amt" class="nppp-in" type="number" step="0.5" value="${esc(x.price || '10')}"></div>
-            <div class="nppp-field"><label>تاريخ الانتهاء الجديد</label><input id="nppp-pay-exp" class="nppp-in" type="date" value="${esc(nextExp)}"></div>
-            <button type="button" class="nppp-btn nppp-btn-ok" data-act="submit-pay" data-u="${esc(x.name)}">✓ تأكيد الدفع ونسخ الإيصال</button>
-            <button type="button" class="nppp-btn nppp-btn-ghost" data-act="close-modal">إلغاء</button>
+        <div class="nppp-ov" data-act="close-modal"><div class="nppp-sh" data-stop="1">
+          <div class="nppp-grab"></div>
+          <div class="nppp-sh-title" style="margin-bottom:10px">💵 تسجيل الدفع / التمديد</div>
+          <div class="nppp-field"><label>المشترك</label><div style="font-weight:800;color:var(--g1)"><bdi>${esc(x.name)}</bdi>${x.fullName ? ' — ' + esc(x.fullName) : ''}</div></div>
+          ${m.error ? `<div class="nppp-box err" id="nppp-pay-error">${esc(m.error)}</div>` : ''}
+          <div class="nppp-field"><label>المبلغ المستلم ($)</label><input id="nppp-pay-amt" class="nppp-in" type="number" min="0" step="0.01" value="${esc(x.price || '')}" placeholder="المبلغ المستلم"></div>
+          <div class="nppp-field"><label>عدد أيام التمديد</label>
+            <input id="nppp-pay-days" class="nppp-in" type="number" min="0" step="1" inputmode="numeric" value="${esc(String(days))}">
+            <div class="nppp-grid2" style="grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:8px">
+              <button type="button" class="nppp-btn nppp-btn-ghost" style="margin:0;padding:8px 3px" data-act="pay-days" data-days="0">0 دفع فقط</button>
+              <button type="button" class="nppp-btn nppp-btn-ghost" style="margin:0;padding:8px 3px" data-act="pay-days" data-days="7">7</button>
+              <button type="button" class="nppp-btn nppp-btn-ghost" style="margin:0;padding:8px 3px" data-act="pay-days" data-days="15">15</button>
+              <button type="button" class="nppp-btn nppp-btn-ghost" style="margin:0;padding:8px 3px" data-act="pay-days" data-days="30">30</button>
+              <button type="button" class="nppp-btn nppp-btn-ghost" style="margin:0;padding:8px 3px" data-act="pay-days" data-days="60">60</button>
+            </div>
           </div>
-        </div>`;
+          <div id="nppp-pay-base-wrap" ${days > 0 ? '' : 'hidden'}>
+            <label style="display:block;margin:6px 0 8px">بداية حساب التمديد</label>
+            <div class="nppp-grid2">
+              <button type="button" class="nppp-btn ${payBase === 'expiry' ? 'nppp-btn-gold' : 'nppp-btn-ghost'}" style="margin:0" data-act="pay-base" data-base="expiry">فوق الانتهاء الحالي</button>
+              <button type="button" class="nppp-btn ${payBase === 'today' ? 'nppp-btn-gold' : 'nppp-btn-ghost'}" style="margin:0" data-act="pay-base" data-base="today">من اليوم</button>
+            </div>
+          </div>
+          <div class="nppp-box" id="nppp-pay-preview" style="margin-top:10px">
+            ${days > 0 ? 'تاريخ الانتهاء الجديد: <bdi class="num">' + esc(previewExpiry) + '</bdi>' : 'تسجيل دفع فقط — لن يتغير تاريخ الانتهاء'}
+          </div>
+          <label style="display:flex;align-items:center;gap:9px;margin:12px 0;color:#E2E8F0;font-size:13px">
+            <input id="nppp-pay-enable" type="checkbox" style="width:18px;height:18px;accent-color:#D6B46A"> تفعيل الحساب إن كان معطّلاً
+          </label>
+          <button type="button" class="nppp-btn nppp-btn-ok" data-act="submit-pay" data-u="${esc(x.name)}">✓ تسجيل الدفع وحفظ التمديد</button>
+          <button type="button" class="nppp-btn nppp-btn-ghost" data-act="close-modal">إلغاء</button>
+        </div></div>`;
       return;
     }
 
@@ -1690,16 +1736,28 @@
   }
 
   /* -------------------- تفويض الأحداث -------------------- */
+  function updatePayPreview() {
+    if (!S.modal || S.modal.type !== 'pay') return;
+    const daysEl = q('#nppp-pay-days');
+    const days = Math.max(0, Math.floor(Number(daysEl ? daysEl.value : 0) || 0));
+    S.modal.payDays = days;
+    const baseWrap = q('#nppp-pay-base-wrap');
+    if (baseWrap) baseWrap.hidden = days <= 0;
+    const x = findItem(S.modal.user), preview = q('#nppp-pay-preview');
+    if (preview && x) {
+      if (days <= 0) preview.textContent = 'تسجيل دفع فقط — لن يتغير تاريخ الانتهاء';
+      else {
+        const base = S.modal.payBase || 'expiry';
+        const date = addDaysISO(base === 'today' ? '' : x.expiry, days);
+        preview.innerHTML = 'تاريخ الانتهاء الجديد: <bdi class="num">' + esc(date) + '</bdi>';
+      }
+    }
+  }
   function onInput(e) {
     if (e.target && e.target.id === 'nppp-q') {
-      const val = e.target.value;
-      clearTimeout(S.searchTimer);
-      S.searchTimer = setTimeout(() => {
-        S.search = val;
-        S.limit = PAGE_SIZE;
-        renderList();
-      }, 150);
-    }
+      const val = e.target.value; clearTimeout(S.searchTimer);
+      S.searchTimer = setTimeout(() => { S.search = val; renderList(); }, 150);
+    } else if (e.target && e.target.id === 'nppp-pay-days') updatePayPreview();
   }
 
   function onClick(e) {
@@ -1715,9 +1773,8 @@
     if (act === 'close') close();
     else if (act === 'refresh') refresh(false);
     else if (act === 'live') measureLiveSpeeds(false);
-    else if (act === 'flt') { S.filter = btn.dataset.f; S.limit = PAGE_SIZE; renderFilters(); renderList(); }
-    else if (act === 'twr') { S.towerFilter = btn.dataset.t; S.limit = PAGE_SIZE; renderStats(); renderFilters(); renderList(); }
-    else if (act === 'more') { S.limit += PAGE_SIZE; renderList(); }
+    else if (act === 'flt') { S.filter = btn.dataset.f; renderFilters(); renderList(); }
+    else if (act === 'twr') { S.towerFilter = btn.dataset.t; renderStats(); renderFilters(); renderList(); }
     else if (act === 'sheet') { S.sheetUser = u; renderSheet(); }
     else if (act === 'close-sheet') { S.sheetUser = null; renderSheet(); startLiveLoop(); }
     else if (act === 'open-detail') { S.sheetUser = null; renderSheet(); S.detailUser = u; renderDetail(); }
@@ -1725,10 +1782,19 @@
     else if (act === 'close-modal') { S.modal = null; renderModal(); startLiveLoop(); }
     else if (act === 'ping') { S.sheetUser = null; renderSheet(); runPingLab(u); }
     else if (act === 'open-pay') { S.sheetUser = null; renderSheet(); S.modal = { type: 'pay', user: u }; renderModal(); }
+    else if (act === 'pay-days') {
+      const days = Math.max(0, Math.floor(Number(btn.dataset.days || 0)));
+      const input = q('#nppp-pay-days'); if (input) input.value = String(days);
+      updatePayPreview();
+    }
+    else if (act === 'pay-base') {
+      if (S.modal && S.modal.type === 'pay') { S.modal.payBase = btn.dataset.base === 'today' ? 'today' : 'expiry'; renderModal(); }
+    }
     else if (act === 'submit-pay') {
       const amt = (q('#nppp-pay-amt') || {}).value || '';
-      const exp = (q('#nppp-pay-exp') || {}).value || '';
-      applyPaymentAndRenew(u, amt, exp);
+      const days = (q('#nppp-pay-days') || {}).value;
+      const enable = Boolean((q('#nppp-pay-enable') || {}).checked);
+      applyPaymentAndRenew(u, amt, days, enable);
     }
     else if (act === 'open-profile') { S.sheetUser = null; renderSheet(); S.modal = { type: 'profile', user: u }; renderModal(); }
     else if (act === 'submit-profile') {
@@ -1849,7 +1915,7 @@
     S.sheetUser = null;
     S.detailUser = null;
     S.modal = null;
-    S.limit = PAGE_SIZE;
+    S.prevIfSnap = null;
     S.root.hidden = false;
     renderAll();
     await refresh(false);
@@ -1858,6 +1924,7 @@
 
   function close() {
     stopLiveLoop();
+    S.prevIfSnap = null;
     if (S.historyGuard && !S.inPopState) {
       S.ignoreNextPop = true;
       try { w.history.back(); } catch (_) { S.ignoreNextPop = false; }
