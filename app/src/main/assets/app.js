@@ -2059,8 +2059,10 @@
         close();
         if (useDemo || !NA || !R.on) { toast('اتصل براوتر حقيقي أولاً لتشغيل إدارة البرودباند'); return; }
         if (!window.NovaPppoePro || typeof window.NovaPppoePro.open !== 'function') { toast('واجهة Nova PPPoE Pro غير محمّلة'); return; }
+        const currentRouter = C.routers[C.cur] || {};
         window.NovaPppoePro.open({
           runCmd: runCmd,
+          routerKey: String(currentRouter.host || currentRouter.ip || currentRouter.address || 'router') + ':' + String(currentRouter.port || 8728),
           onPauseLive: pauseHomeLive,
           onResumeLive: resumeHomeLive
         }).catch(ex => toast(errAr(ex && ex.message || ex)));
