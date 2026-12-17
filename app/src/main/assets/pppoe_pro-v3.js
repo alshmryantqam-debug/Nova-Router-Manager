@@ -1543,7 +1543,7 @@
           <div class="nppp-field"><label>عدد أيام التمديد</label>
             <input id="nppp-pay-days" class="nppp-in" type="number" min="0" step="1" inputmode="numeric" value="${esc(String(days))}">
             <div class="nppp-grid2" style="grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:8px">
-              <button type="button" class="nppp-btn nppp-btn-ghost" style="margin:0;padding:8px 3px" data-act="pay-days" data-days="0">0 دفع فقط</button>
+              <button type="button" class="nppp-btn nppp-btn-ghost" style="margin:0;padding:8px 3px" data-act="pay-days" data-days="0">0 (دفع فقط)</button>
               <button type="button" class="nppp-btn nppp-btn-ghost" style="margin:0;padding:8px 3px" data-act="pay-days" data-days="7">7</button>
               <button type="button" class="nppp-btn nppp-btn-ghost" style="margin:0;padding:8px 3px" data-act="pay-days" data-days="15">15</button>
               <button type="button" class="nppp-btn nppp-btn-ghost" style="margin:0;padding:8px 3px" data-act="pay-days" data-days="30">30</button>
@@ -1951,9 +1951,9 @@
   }
 
   function handleBack() {
-    if (S.modal) { S.modal = null; renderModal(); return true; }
-    if (S.detailUser) { S.detailUser = null; renderDetail(); return true; }
-    if (S.sheetUser) { S.sheetUser = null; renderSheet(); return true; }
+    if (S.modal) { S.modal = null; renderModal(); startLiveLoop(); return true; }
+    if (S.detailUser) { S.detailUser = null; renderDetail(); startLiveLoop(); return true; }
+    if (S.sheetUser) { S.sheetUser = null; renderSheet(); startLiveLoop(); return true; }
     if (S.open) { close(); return true; }
     return false;
   }
