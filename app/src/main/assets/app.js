@@ -1241,16 +1241,13 @@
       toast('واجهة Nova Hotspot Pro غير محمّلة؛ أعد تشغيل التطبيق');
       return;
     }
-    // لا نمنع ظهور الواجهة بسبب R.on؛ هذا المؤشر قد لا يعكس جاهزية جسر NA.cmd.
-    // عند عدم وجود اتصال حقيقي نعرض الواجهة ورسالة الخطأ داخلها بدلاً من صفحة فارغة.
-    const hotspotRunCmd = (path, params) => {
-      if (useDemo || !NA || typeof NA.cmd !== 'function') {
-        return Promise.reject(new Error('اتصل براوتر حقيقي أولاً لقراءة بيانات الهوتسبوت'));
-      }
-      return runCmd(path, params);
-    };
+    // استخدم محوّل RouterOS نفسه المعتمد في NovaPppoePro، مع الحفاظ على حارس الاتصال الحقيقي.
+    if (useDemo || !NA || typeof NA.cmd !== 'function') {
+      toast('اتصل براوتر حقيقي أولاً لقراءة بيانات الهوتسبوت');
+      return;
+    }
     Promise.resolve(window.NovaHotspotPro.open({
-      runCmd: hotspotRunCmd,
+      runCmd: runCmd,
       onPauseLive: pauseHomeLive,
       onResumeLive: resumeHomeLive
     })).catch(ex => toast('تعذر فتح إدارة الهوتسبوت: ' + errAr(ex && ex.message || ex)));
