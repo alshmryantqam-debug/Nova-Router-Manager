@@ -2280,12 +2280,12 @@
     if (a == 'receipt') { openReceiptSheet(btn.dataset.id); return; }
     if (a == 'pvip') { openVipCard(btn.dataset.id); return; }
     if (a == 'shareVip') {
-      if (window.__lastVip && NA && NA.shareImageBase64) NA.shareImageBase64('بطاقة VIP - '+C.brand,window.__lastVip.png,'بطاقة اشتراك '+window.__lastVip.name);
+      if (window.__lastVip && NA && NA.shareImageBase64) NA.shareLegacyImage('بطاقة VIP - '+C.brand,window.__lastVip.png,'بطاقة اشتراك '+window.__lastVip.name);
       else if (window.__lastVip) { const lk=document.createElement('a');lk.href=window.__lastVip.png;lk.download='nova-vip.png';lk.click(); }
       return;
     }
     if (a == 'shareReceipt') {
-      if (window.__lastReceipt && NA && NA.shareImageBase64) NA.shareImageBase64('وصل ' + C.brand, window.__lastReceipt.png, 'إيصال ' + window.__lastReceipt.name);
+      if (window.__lastReceipt && NA && NA.shareImageBase64) NA.shareLegacyImage('وصل ' + C.brand, window.__lastReceipt.png, 'إيصال ' + window.__lastReceipt.name);
       else if (window.__lastReceipt) { const lk = document.createElement('a'); lk.href = window.__lastReceipt.png; lk.download = 'receipt.png'; lk.click(); }
       return;
     }
