@@ -1356,3 +1356,12 @@ body.nv-hs-open{overflow:hidden}
 .nv-hs-load-state.error{border-color:#d45c5c88;background:#281719;color:#ffd0d0;text-align:right;overflow-wrap:anywhere}
 .nv-hs-load-state.error:before{display:none}
 @keyframes nvHsLoadSpin{to{transform:rotate(360deg)}}
+
+
+/* Hotspot route: keep the actual page visible after leaving the launcher overlay. */
+#app:has(.nv-hsu-page),
+#app:has(.nv-hsu-page)>.pg{display:block!important;visibility:visible!important;opacity:1!important;position:relative;z-index:1;min-height:calc(100dvh - 60px)}
+#app:has(.nv-hsu-page) .nv-hsu-page{display:block!important;visibility:visible!important;opacity:1!important;position:relative;z-index:2;min-height:calc(100dvh - 60px)}
+#nvHsRoot:empty{display:none!important}
+#nvHsRoot:not(:empty){display:block!important;visibility:visible!important;position:fixed;inset:0;z-index:1200;pointer-events:auto}
+#nvHsRoot:not(:empty) .nv-hs-overlay{position:fixed;inset:0;z-index:1200}
