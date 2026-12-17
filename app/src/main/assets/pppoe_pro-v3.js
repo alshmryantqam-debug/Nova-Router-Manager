@@ -964,12 +964,54 @@
     ].filter(Boolean).join('\n');
   }
 
+  function openExternalUrl(url) {
+    const target = String(url || '').trim();
+    if (!/^https?:\\/\\//i.test(target)) {
+      toast('الرابط غير صالح أو غير مدعوم', 'err');
+      return false;
+    }
+
+    const nativeBridge = w.NA || w.Android;
+    try {
+      if (nativeBridge && typeof nativeBridge.openExternal === 'function') {
+        if (nativeBridge.openExternal(target) === true) return true;
+      } else if (nativeBridge && typeof nativeBridge.openUrl === 'function') {
+        nativeBridge.openUrl(target);
+        return true;
+      }
+    } catch (_) {}
+
+    let opened = false;
+    try {
+      const link = d.createElement('a');
+      link.href = target;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.style.display = 'none';
+      d.body.appendChild(link);
+      link.click();
+      link.remove();
+      opened = true;
+    } catch (_) {}
+
+    if (!opened) {
+      try { opened = !!w.open(target, '_blank'); } catch (_) {}
+    }
+    if (!opened) {
+      copyText(target).then((ok) => {
+        toast(ok ? 'تعذر فتح الرابط؛ تم نسخه للحافظة' : 'تعذر فتح الرابط ونسخه', 'err');
+      });
+      return false;
+    }
+    return true;
+  }
+
   function sendWhatsApp(item, kind) {
     const text = buildWhatsAppText(item, kind);
     const digits = String(item.phone || '').replace(/[^\d]/g, '');
     if (digits.length >= 8) {
-      w.open(`https://wa.me/${digits}?text=${encodeURIComponent(text)}`, '_blank');
-      toast('جاري فتح واتساب...', 'ok');
+      const url = `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+      openExternalUrl(url);
     } else {
       copyText(text).then((ok) => toast(ok ? 'تم نسخ رسالة الواتساب ✓' : 'تعذر النسخ', ok ? 'ok' : 'err'));
     }
@@ -1814,12 +1856,21 @@
     else if (act === 'open-router') { S.sheetUser = null; renderSheet(); S.modal = { type: 'router', user: u }; renderModal(); }
     else if (act === 'go-router') {
       const item = findItem(u);
-      const port = ((q('#nppp-rport') || {}).value || '80').trim();
+      const rawPort = ((q('#nppp-rport') || {}).value || '80').trim();
+      const digits = rawPort.replace(/\\D/g, '');
+      const numericPort = Number(digits);
+      const port = digits && numericPort >= 1 && numericPort <= 65535 ? String(numericPort) : '80';
       if (item && item.ip) {
         saveUserMeta(u, { routerPort: port });
         rebuildItems();
-        w.open(`http://${item.ip}${port && port !== '80' ? ':' + port : ''}`, '_blank');
-        S.modal = null; renderModal();
+        const url = `http://${item.ip}${port !== '80' ? ':' + port : ''}`;
+        toast('جارٍ فتح راوتر المشترك في المتصفح…', 'ok');
+        if (openExternalUrl(url)) {
+          S.modal = null;
+          renderModal();
+        }
+      } else {
+        toast('عنوان IP الخاص بالراوتر غير متاح', 'err');
       }
     }
     else if (act === 'copy-ip') { copyText(btn.dataset.ip || '').then(() => toast('تم نسخ عنوان IP ✓', 'ok')); }
@@ -1846,7 +1897,8 @@
     }
     else if (act === 'open-maps') {
       const coords = btn.dataset.gps || '';
-      if (coords) w.open(`https://maps.google.com/?q=${encodeURIComponent(coords)}`, '_blank');
+      if (coords) openExternalUrl(`https://maps.google.com/?q=${encodeURIComponent(coords)}`);
+      else toast('إحداثيات الموقع غير متوفرة', 'err');
     }
     else if (act === 'open-edit') { S.sheetUser = null; renderSheet(); S.modal = { type: 'edit', user: u }; renderModal(); }
     else if (act === 'open-add') { S.modal = { type: 'add' }; renderModal(); }
