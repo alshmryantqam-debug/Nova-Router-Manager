@@ -1626,12 +1626,13 @@
   }
 
   function render() {
+    if (pg === 'hot') { openNovaHotspot(); return; }
     const actEl = document.activeElement;
     if (actEl && actEl.id === 'q' && renderedPage === pg) return;
     renderedPage = pg;
     topbar();
     const map = {
-      rt: rtPage, home: homeHTML, act: actPage, ppp: pppPage, hot: hotPage,
+      rt: rtPage, home: homeHTML, act: actPage, ppp: pppPage,
       wan: wanPage, tools: toolsPage, bk: bkPage, sales: salesPage, notif: notifPage,
       nb: nbPage, wa: waPage, radar: radarPage, auto: autoPage, um: umPage
     };
