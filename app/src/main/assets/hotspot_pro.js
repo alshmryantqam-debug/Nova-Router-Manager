@@ -117,7 +117,7 @@
     loaded: false,
     loading: false,
     error: '',
-    tab: 'active', // active | users | generate | profiles
+    tab: 'users', // افتح مباشرة على بطاقات المستخدمين بدلاً من الجلسات النشطة
     actives: [],
     users: [],
     profiles: [],
@@ -1724,6 +1724,10 @@
     S.open = true;
     S.sheet = null;
     S.modal = null;
+    S.tab = 'users';
+    S.search = '';
+    S.userFilter = 'all';
+    S.userProfile = '';
     S.limit = PAGE_SIZE;
     S.root.hidden = false;
     renderAll();
