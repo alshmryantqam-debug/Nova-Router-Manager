@@ -2022,7 +2022,7 @@
     if (act === 'close') close();
     else if (act === 'open-proof' || act === 'rerun-proof') runProof(u);
     else if (act === 'close-proof') { S.modal=null; renderModal(); startLiveLoop(); }
-    else if (act === 'share-proof') { if(S.modal&&S.modal.result){redrawProof();const cv=q('#nppp-proof-canvas'),dta=S.modal.result,url=cv.toDataURL('image/png'),name='proof_'+dta.item.name.replace(/[^a-zA-Z0-9_-]/g,'_')+'.png',caption=proofText(dta);if(w.NA&&w.NA.shareImageBase64){try{if(w.NA.shareImageBase64(url,name,caption)===false)throw Error('share failed');}catch(_){const a=d.createElement('a');a.href=url;a.download=name;a.click();}}else{const a=d.createElement('a');a.href=url;a.download=name;a.click();}}}
+    else if (act === 'share-proof') { if(S.modal&&S.modal.result){redrawProof();const cv=q('#nppp-proof-canvas'),dta=S.modal.result,url=cv.toDataURL('image/png'),name='proof_'+dta.item.name.replace(/[^a-zA-Z0-9_-]/g,'_')+'.png',caption=proofText(dta);const nativeBridge=w.NA||w.Android;if(nativeBridge&&nativeBridge.shareImageBase64){try{if(nativeBridge.shareImageBase64(url,name,caption)===false)throw Error('share failed');}catch(_){const a=d.createElement('a');a.href=url;a.download=name;a.click();}}else{const a=d.createElement('a');a.href=url;a.download=name;a.click();}}}
     else if (act === 'copy-proof') { if(S.modal&&S.modal.result)copyText(proofText(S.modal.result)).then(()=>toast('تم نسخ التقرير ✓','ok')); }
     else if (act === 'refresh') refresh(false);
     else if (act === 'live') measureLiveSpeeds(false);
