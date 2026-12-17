@@ -1347,3 +1347,12 @@ body.nv-hs-open{overflow:hidden}
 .nv-l2-result.danger b{color:#ff8585!important}
 .nv-l2-result.danger p{color:#f0c4c4!important;white-space:pre-wrap;overflow-wrap:anywhere}
 .nv-l2-progress i{transition:width .25s ease}
+
+/* Hotspot screen visibility and immediate loading/error feedback */
+.nv-hsu-page{display:block!important;visibility:visible!important;opacity:1!important;position:relative;z-index:2;min-height:calc(100dvh - 12px)}
+.nv-hsu-loading,.nv-hsu-error{display:block!important;visibility:visible!important;opacity:1!important;position:relative;z-index:3}
+.nv-hs-load-state{display:block;max-width:min(88vw,360px);padding:11px 15px;border:1px solid #d6b66b66;border-radius:13px;background:#171a22;color:#f0d99d;text-align:center;font-size:12px;line-height:1.7}
+.nv-hs-load-state:before{content:"";display:inline-block;width:12px;height:12px;margin-left:9px;vertical-align:-2px;border:2px solid #d6b66b55;border-top-color:#f0d18a;border-radius:50%;animation:nvHsLoadSpin .8s linear infinite}
+.nv-hs-load-state.error{border-color:#d45c5c88;background:#281719;color:#ffd0d0;text-align:right;overflow-wrap:anywhere}
+.nv-hs-load-state.error:before{display:none}
+@keyframes nvHsLoadSpin{to{transform:rotate(360deg)}}
