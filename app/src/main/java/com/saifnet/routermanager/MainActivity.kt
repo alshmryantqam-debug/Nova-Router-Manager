@@ -73,10 +73,22 @@ class MainActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                webView.evaluateJavascript("window.__back ? window.__back() : false") { result ->
-                    if (result != "true") {
-                        finish()
-                    }
+                val backScript = """
+                    (function () {
+                        const safely = (fn) => { try { return fn() === true; } catch (_) { return false; } };
+                        if (safely(() => window.NovaPppoePro && window.NovaPppoePro.handleBack && window.NovaPppoePro.handleBack())) return true;
+                        if (window.NovaHotspotPro && document.getElementById('nhs-root')) {
+                            try { window.NovaHotspotPro.close(); return true; } catch (_) {}
+                        }
+                        if (window.NovaNetworkDoctor && document.querySelector('.ndoc-app')) {
+                            try { window.NovaNetworkDoctor.close(); return true; } catch (_) {}
+                        }
+                        if (safely(() => window.NovaL2Sentinel && window.NovaL2Sentinel.handleBack && window.NovaL2Sentinel.handleBack())) return true;
+                        return safely(() => window.__back && window.__back());
+                    })()
+                """.trimIndent()
+                webView.evaluateJavascript(backScript) { result ->
+                    if (result != "true" && !isFinishing) finish()
                 }
             }
         })
