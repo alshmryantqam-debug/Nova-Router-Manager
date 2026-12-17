@@ -738,7 +738,10 @@
     let operationError = '';
     const ok = await runAction(async () => {
       if (payOnly) {
-        if (shouldEnable) await must('/ppp/secret/set', { '.id': item.id, disabled: 'no' });
+        if (shouldEnable) {
+          try { await must('/ppp/secret/set', { '.id': item.id, disabled: 'no' }); }
+          catch (e) { operationError = errText(e); throw e; }
+        }
       } else {
         const updatedInfo = {
           fullName: sanitizeName(item.fullName || user), scriptTail: item.scriptTail || '',
@@ -1536,7 +1539,7 @@
           <div class="nppp-sh-title" style="margin-bottom:10px">💵 تسجيل الدفع / التمديد</div>
           <div class="nppp-field"><label>المشترك</label><div style="font-weight:800;color:var(--g1)"><bdi>${esc(x.name)}</bdi>${x.fullName ? ' — ' + esc(x.fullName) : ''}</div></div>
           ${m.error ? `<div class="nppp-box err" id="nppp-pay-error">${esc(m.error)}</div>` : ''}
-          <div class="nppp-field"><label>المبلغ المستلم ($)</label><input id="nppp-pay-amt" class="nppp-in" type="number" min="0" step="0.01" value="${esc(x.price || '')}" placeholder="المبلغ المستلم"></div>
+          <div class="nppp-field"><label>المبلغ المستلم ($)</label><input id="nppp-pay-amt" class="nppp-in" type="number" min="0" step="0.01" value="${esc(m.payAmount != null ? m.payAmount : (x.price || ''))}" placeholder="المبلغ المستلم"></div>
           <div class="nppp-field"><label>عدد أيام التمديد</label>
             <input id="nppp-pay-days" class="nppp-in" type="number" min="0" step="1" inputmode="numeric" value="${esc(String(days))}">
             <div class="nppp-grid2" style="grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:8px">
@@ -1758,6 +1761,7 @@
       const val = e.target.value; clearTimeout(S.searchTimer);
       S.searchTimer = setTimeout(() => { S.search = val; renderList(); }, 150);
     } else if (e.target && e.target.id === 'nppp-pay-days') updatePayPreview();
+    else if (e.target && e.target.id === 'nppp-pay-amt' && S.modal && S.modal.type === 'pay') S.modal.payAmount = e.target.value;
   }
 
   function onClick(e) {
@@ -1794,6 +1798,7 @@
       const amt = (q('#nppp-pay-amt') || {}).value || '';
       const days = (q('#nppp-pay-days') || {}).value;
       const enable = Boolean((q('#nppp-pay-enable') || {}).checked);
+      if (S.modal && S.modal.type === 'pay') { S.modal.payAmount = amt; S.modal.payDays = days; S.modal.error = ''; }
       applyPaymentAndRenew(u, amt, days, enable);
     }
     else if (act === 'open-profile') { S.sheetUser = null; renderSheet(); S.modal = { type: 'profile', user: u }; renderModal(); }
