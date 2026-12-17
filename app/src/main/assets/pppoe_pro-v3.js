@@ -783,18 +783,33 @@
   async function runPingLab(user) {
     const item = findItem(user);
     if (!item || !item.ip) { toast('المشترك غير متصل ولا يملك عنوان IP', 'err'); return; }
+    stopLiveLoop();
+    while (S.liveInFlight) await sleep(25);
     S.modal = { type: 'ping', user, ip: item.ip, loading: true, result: null, error: '' };
     renderModal();
-
     try {
       await withLive(async () => {
-        const rows = await must('/ping', { address: item.ip, count: '5' }, 18000);
-        const times = rows
-          .filter((r) => r && r.time !== undefined && !r.status)
-          .map((r) => pingMsFromRouter(r.time))
-          .filter((n) => Number.isFinite(n));
+        const deadline = Date.now() + 10000;
+        const pingCall = async (params) => {
+          const remaining = Math.max(1, deadline - Date.now());
+          let timer;
+          try {
+            return await Promise.race([
+              api('/ping', params, remaining),
+              new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('انتهت مهلة فحص البنج (10 ثوانٍ)')), remaining); })
+            ]);
+          } finally { clearTimeout(timer); }
+        };
+        let pingRes = await pingCall({ address: item.ip, count: '4', interval: '250ms' });
+        if (!pingRes.ok && Date.now() < deadline && /interval|unknown|invalid|argument|expected end|bad command|syntax/i.test(pingRes.error || '')) {
+          pingRes = await pingCall({ address: item.ip, count: '4' });
+        }
+        if (!pingRes.ok) throw new Error(pingRes.error || 'فشل فحص البنج');
+        const rows = pingRes.data;
+        if (!rows.length || !rows.some((r) => r && r.time !== undefined && !r.status)) throw new Error('لم يستجب عنوان المشترك خلال مهلة الفحص');
+        const times = rows.filter((r) => r && r.time !== undefined && !r.status).map((r) => pingMsFromRouter(r.time)).filter((n) => Number.isFinite(n));
         const last = rows[rows.length - 1] || {};
-        const sent = num(last.sent) || rows.length || 5;
+        const sent = num(last.sent) || rows.length || 4;
         const recv = last.received !== undefined ? num(last.received) : times.length;
         const loss = Math.max(0, Math.round(((sent - recv) / Math.max(1, sent)) * 100));
         const fmtMs = (n) => (n < 10 ? Number(n.toFixed(1)) : Math.round(n));
@@ -809,16 +824,13 @@
           : (loss > 0 || avgRaw > 65 || jitter > 22) ? { label: 'غير مستقر / ضعف إشارة', cls: 'warn' }
           : (avgRaw <= 15) ? { label: 'ممتاز جداً', cls: 'ok' }
           : { label: 'جيد ومستقر', cls: 'ok' };
-        S.modal = {
-          type: 'ping', user, ip: item.ip, loading: false, error: '',
-          result: { sent, recv, loss, min, avg, max, jitter, times: times.map(fmtMs), quality }
-        };
+        S.modal = { type: 'ping', user, ip: item.ip, loading: false, error: '', result: { sent, recv, loss, min, avg, max, jitter, times: times.map(fmtMs), timesRaw: rows.filter((r) => r && r.time !== undefined && !r.status).map((r) => String(r.time)), quality } };
       });
     } catch (e) {
+      S.busy = false;
+      S.measuring = false;
       S.modal = { type: 'ping', user, ip: item.ip, loading: false, result: null, error: errText(e) };
-    } finally {
-      renderModal();
-    }
+    } finally { renderModal(); }
   }
 
   async function saveEditAccount(user, form) {
@@ -943,7 +955,8 @@
 
   /* -------------------- التصميم الفاخر والبسيط (60fps WebView) -------------------- */
   const CSS = `
-.nppp-root{
+#nppp-root{
+  color-scheme:dark;
   --bg:#05070C;--sf:#0D111B;--sf2:#131A29;--ln:rgba(255,255,255,.075);
   --tx:#F8FAFC;--mu:#94A3B8;--dim:#64748B;--g1:#F3D677;--g2:#D4AF37;--g3:#A67F1B;
   --ok:#22C55E;--wn:#F59E0B;--er:#EF4444;--bl:#38BDF8;
@@ -952,16 +965,18 @@
   color:var(--tx);direction:rtl;text-align:right;font:13.5px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans Arabic",system-ui,sans-serif;
   padding-bottom:env(safe-area-inset-bottom,0px);overflow:hidden;-webkit-user-select:none;user-select:none
 }
-.nppp-root[hidden],.nppp-root [hidden]{display:none!important}
-.nppp-root *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent;scrollbar-width:none}
-.nppp-root ::-webkit-scrollbar{display:none}
-.nppp-root button,.nppp-root input,.nppp-root select{font:inherit;color:inherit}
-.nppp-root button{border:0;background:none;cursor:pointer;transition:transform .14s ease,opacity .14s ease,border-color .14s ease}
-.nppp-root button:active{transform:scale(.965)}
-.nppp-root button:disabled{opacity:.4;cursor:not-allowed}
-.nppp-root input,.nppp-root select{-webkit-user-select:text;user-select:text}
-.nppp-root bdi{unicode-bidi:isolate;font-variant-numeric:tabular-nums}
-.nppp-root .num{font-variant-numeric:tabular-nums;direction:ltr;display:inline-block}
+#nppp-root[hidden],#nppp-root [hidden]{display:none!important}
+#nppp-root *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent;scrollbar-width:none}
+#nppp-root ::-webkit-scrollbar{display:none}
+#nppp-root button,#nppp-root input,#nppp-root select{font:inherit;color:inherit}
+#nppp-root button{border:0;background:none;cursor:pointer;transition:transform .14s ease,opacity .14s ease,border-color .14s ease}
+#nppp-root button:active{transform:scale(.965)}
+#nppp-root button:disabled{opacity:.4;cursor:not-allowed}
+#nppp-root input,#nppp-root select{-webkit-user-select:text;user-select:text;color-scheme:dark}
+#nppp-root .nppp-btn-gold{background:linear-gradient(135deg,#FFF0A8 0%,#E5BD4D 42%,#A67F1B 100%);color:#090C12;border:1px solid rgba(255,226,143,.72);box-shadow:0 7px 22px rgba(212,175,55,.28),inset 0 1px 0 rgba(255,255,255,.55)}
+#nppp-root .nppp-btn-ghost{background:rgba(255,255,255,.065);border:1px solid rgba(226,232,240,.34);color:#F1F5F9;box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+#nppp-root bdi{unicode-bidi:isolate;font-variant-numeric:tabular-nums}
+#nppp-root .num{font-variant-numeric:tabular-nums;direction:ltr;display:inline-block}
 
 /* Sticky Luxury Header */
 .nppp-top{flex:none;padding:calc(10px + env(safe-area-inset-top,0px)) 12px 9px;
@@ -1413,8 +1428,8 @@
               </div>
               <button type="button" class="nppp-ico" data-act="close-modal">×</button>
             </div>
-            ${m.loading ? `<div class="nppp-box">جاري إرسال 5 حزم اختبار من الراوتر...</div>` : ''}
-            ${m.error ? `<div class="nppp-box err">${esc(m.error)}</div>` : ''}
+            ${m.loading ? `<div class="nppp-box">جاري إرسال 4 حزم اختبار من الراوتر...</div>` : ''}
+            ${m.error ? `<div class="nppp-box err">${esc(m.error)}</div><button type="button" class="nppp-btn nppp-btn-gold" data-act="ping" data-u="${esc(m.user)}">إعادة الفحص</button>` : ''}
             ${r ? `
               <div style="text-align:center;margin-bottom:8px">
                 <span class="nppp-tag ${r.quality.cls}" style="font-size:12.5px;padding:4px 12px">${esc(r.quality.label)}</span>
@@ -1426,7 +1441,7 @@
                 <div class="nppp-pstat"><b style="color:${r.loss ? '#F87171' : '#4ADE80'}">${r.loss}%</b><span>الفقدان</span></div>
               </div>
               <div style="font-size:11.5px;color:var(--mu);text-align:center;margin-bottom:10px">
-                القراءات: <bdi class="num">${r.times.length ? r.times.map((t) => t + 'ms').join(' • ') : 'لا توجد استجابة'}</bdi>
+                القراءات: <bdi class="num">${r.timesRaw && r.timesRaw.length ? r.timesRaw.map((t) => esc(t)).join(' • ') : (r.times.length ? r.times.map((t) => t + 'ms').join(' • ') : 'لا توجد استجابة')}</bdi>
               </div>
               <button type="button" class="nppp-btn nppp-btn-gold" data-act="ping" data-u="${esc(m.user)}">إعادة الفحص</button>
             ` : ''}
@@ -1562,8 +1577,8 @@
             <div class="nppp-grab"></div>
             <div class="nppp-sh-title" style="margin-bottom:10px">${isAdd ? 'إضافة مشترك جديد' : 'تعديل حساب ' + esc(x.name)}</div>
             ${isAdd ? `<div class="nppp-field"><label>اسم المستخدم (PPPoE Username)</label><input id="nppp-f-name" class="nppp-in" dir="ltr" placeholder="AHMAD"></div>` : ''}
-            <div class="nppp-field"><label>كلمة المرور ${isAdd ? '' : '(اتركها فارغة دون تغيير)'}</label><input id="nppp-f-pass" class="nppp-in" dir="ltr" value="${isAdd ? '' : esc(x.password)}"></div>
-            <div class="nppp-field"><label>الباقة</label><select id="nppp-f-prof" class="nppp-in">${opts || `<option value="${esc(x.profile)}">${esc(x.profile)}</option>`}</select></div>
+            <div class="nppp-grid2"><div class="nppp-field"><label>كلمة المرور</label><input id="nppp-f-pass" class="nppp-in" dir="ltr" value="${isAdd ? '' : esc(x.password)}"></div>
+            <div class="nppp-field"><label>الباقة</label><select id="nppp-f-prof" class="nppp-in">${opts || `<option value="${esc(x.profile)}">${esc(x.profile)}</option>`}</select></div></div>
             <div class="nppp-field"><label>الاسم الكامل</label><input id="nppp-f-full" class="nppp-in" value="${esc(x.fullName)}"></div>
             <div class="nppp-grid2">
               <div class="nppp-field"><label>البرج / القطاع</label><input id="nppp-f-tower" class="nppp-in" placeholder="موحسن" value="${esc(x.tower)}"></div>
