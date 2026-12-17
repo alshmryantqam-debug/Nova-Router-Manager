@@ -1209,10 +1209,13 @@
   const HS_PROFILE_FIELDS='.id,name,rate-limit,shared-users,session-timeout,idle-timeout,keepalive-timeout,status-autorefresh';
   function showHotspotRuntimeError(error){
     if(pg!=='hot')return;
-    const page=document.querySelector('.nv-hsu-page')||document.querySelector('#app');if(!page)return;
+    const message='خطأ JavaScript أثناء عرض الهوتسبوت: '+String(error&&error.message||error||'خطأ غير معروف');
+    const host=document.querySelector('#app');if(!host)return;
+    let page=document.querySelector('.nv-hsu-page');
+    if(!page){host.innerHTML='<div class="pg"><section class="nv-hsu-page" dir="rtl"><header class="nv-hsu-head"><b>حسابات الهوتسبوت</b></header></section></div>';page=host.querySelector('.nv-hsu-page');}
     let box=document.querySelector('#nvhsu-runtime-error');
     if(!box){box=document.createElement('div');box.id='nvhsu-runtime-error';box.className='nv-hsu-error';box.setAttribute('role','alert');page.prepend(box);}
-    box.textContent='خطأ JavaScript أثناء عرض الهوتسبوت: '+String(error&&error.message||error||'خطأ غير معروف');
+    box.textContent=message;
   }
   window.addEventListener('error',event=>showHotspotRuntimeError(event.error||event.message));
   window.addEventListener('unhandledrejection',event=>showHotspotRuntimeError(event.reason));
@@ -1223,14 +1226,14 @@
     catch(ex){throw new Error('فشل الأمر '+path+' — '+String(ex&&ex.message||ex));}
   }
   async function hotspotSnapshot(){
-    const active=await hotspotRead('/ip/hotspot/active/print',HS_ACTIVE_FIELDS);
-    const users=await hotspotRead('/ip/hotspot/user/print',HS_USER_FIELDS);
-    const profiles=await hotspotRead('/ip/hotspot/user/profile/print',HS_PROFILE_FIELDS);
-    return {
-      active:Array.isArray(active)?active:[],
-      users:Array.isArray(users)?users:[],
-      profiles:Array.isArray(profiles)?profiles:[]
+    const read=async(path,fields,label)=>{
+      try { const rows=await hotspotRead(path,fields); return Array.isArray(rows)?rows:(rows&&typeof rows==='object'?[rows]:[]); }
+      catch(ex) { throw new Error(label+' — '+path+' — '+String(ex&&ex.message||ex)); }
     };
+    const active=await read('/ip/hotspot/active/print',HS_ACTIVE_FIELDS,'فشل جلب الجلسات النشطة');
+    const users=await read('/ip/hotspot/user/print',HS_USER_FIELDS,'فشل جلب كروت المستخدمين');
+    const profiles=await read('/ip/hotspot/user/profile/print',HS_PROFILE_FIELDS,'فشل جلب الباقات');
+    return {active,users,profiles};
   }
   function openHotspotLauncher(){
     const root=document.querySelector('#nvHsRoot');if(!root)return;
@@ -1621,7 +1624,11 @@
     catch(ex) { if(pg!=='hot')throw ex; pageMarkup='<section class="nv-hsu-page"><div class="nv-hsu-error" role="alert">خطأ JavaScript أثناء تجهيز شاشة الهوتسبوت: '+esc(ex&&ex.message||ex)+'</div></section>'; }
     $('#app').innerHTML = '<div class="pg">' + (err && pg != 'rt' ? `<div class="al bad">${ic('warn')} ${esc(err)}</div>` : '') + pageMarkup + '</div>';
     if (pg === 'hot') {
-      hsuRender(true);
+      try { hsuRender(true); } catch (hotRenderError) {
+        HSU.error = 'خطأ أثناء رسم بطاقات الهوتسبوت: ' + String(hotRenderError && hotRenderError.message || hotRenderError);
+        const host = document.querySelector('.nv-hsu-page') || document.querySelector('#app');
+        if (host) { let alert = document.querySelector('#nvhsu-render-error'); if (!alert) { alert = document.createElement('div'); alert.id = 'nvhsu-render-error'; alert.className = 'nv-hsu-error'; alert.setAttribute('role','alert'); host.prepend(alert); } alert.textContent = HSU.error; }
+      }
       const hq=document.querySelector('#nvhsu-query');
       if(hq)hq.addEventListener('input',()=>{clearTimeout(window.__nvhsuDebounce);window.__nvhsuDebounce=setTimeout(()=>{HSU.query=hq.value;hsuRender(true);},150);});
       const hp=document.querySelector('#nvhsu-profile');if(hp)hp.addEventListener('change',()=>{HSU.profile=hp.value;hsuRender(true);});
@@ -1644,7 +1651,7 @@
     if (p !== 'home') stopHomePingLoop();
     buzz(); SEL.clear(); pg = p; F = 'all'; q = ''; lim = 60;
     window.scrollTo(0, 0); render();
-    if (LD[p]) LD[p]();
+    if (LD[p]) Promise.resolve().then(() => LD[p]()).catch(loadError => { if (p === 'hot') { HSU.busy = false; HSU.error = 'فشل بدء تحميل بيانات الهوتسبوت: ' + String(loadError && loadError.message || loadError); if (pg === 'hot') render(); } else toast(errAr(loadError && loadError.message || loadError)); });
     if (p === 'home') { poll(); slow(); }
   }
 
