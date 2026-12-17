@@ -159,6 +159,37 @@
   function writeJSON(key, val) {
     try { w.localStorage.setItem(key, JSON.stringify(val)); return true; } catch (_) { return false; }
   }
+  function scopedKey(base) {
+    const scope = String((S && S.opts && S.opts.routerKey) || 'default');
+    return base + '_' + encodeURIComponent(scope).slice(0, 180);
+  }
+  function readScopedJSON(base, fallback) { return readJSON(scopedKey(base), fallback); }
+  function writeScopedJSON(base, value) { return writeJSON(scopedKey(base), value); }
+  function getTowerRegistry() {
+    const rows = readScopedJSON('nova_pppoe_towers_v1', []);
+    return Array.isArray(rows) ? rows.filter((x) => x && x.name).map((x) => ({
+      name: String(x.name).trim(), area: String(x.area || ''), note: String(x.note || ''), createdAt: Number(x.createdAt) || 0
+    })).filter((x) => x.name) : [];
+  }
+  function parseRouterDate(raw) {
+    const value = String(raw || '').trim();
+    if (!value) return 0;
+    let stamp = Date.parse(value);
+    if (!Number.isFinite(stamp)) stamp = Date.parse(value.replace(/\s+/, 'T'));
+    return Number.isFinite(stamp) && stamp > 0 ? stamp : 0;
+  }
+  function offlineDuration(stamp) {
+    const ms = Date.now() - Number(stamp || 0);
+    if (!Number.isFinite(ms) || ms < 0) return '';
+    const mins = Math.floor(ms / 60000), days = Math.floor(mins / 1440), hours = Math.floor((mins % 1440) / 60), rest = mins % 60;
+    if (days) return days + ' يوم' + (hours ? ' و' + hours + ' س' : '');
+    if (hours) return hours + ' س' + (rest ? ' و' + rest + ' د' : '');
+    return Math.max(1, rest) + ' دقيقة';
+  }
+  function towerOptions(selected) {
+    const names = Array.from(new Set(S.towers.map((x) => x.name).concat(selected ? [selected] : []).filter(Boolean))).sort((a,b) => a.localeCompare(b,'ar'));
+    return '<option value="">بدون برج</option>' + names.map((name) => '<option value="' + esc(name) + '" ' + (name === selected ? 'selected' : '') + '>' + esc(name) + '</option>').join('');
+  }
 
   function getMetaMap() {
     const cur = readJSON(LS_META, null);
@@ -304,7 +335,9 @@
     prevIfSnap: null,
     historyGuard: false,
     inPopState: false,
-    ignoreNextPop: false
+    ignoreNextPop: false,
+    lastActivePoll: 0,
+    scope: ''
   };
 
   function errText(e) {
@@ -397,6 +430,8 @@
 
   /* -------------------- دمج وتجهيز البيانات -------------------- */
   function rebuildItems() {
+    const previous = new Map(S.items.map((x) => [x.name, x]));
+    const statusMap = readScopedJSON('nova_pppoe_status_v1', {});
     const activeMap = new Map();
     for (const a of S.actives) { if (a && a.name) activeMap.set(a.name, a); }
     const metaMap = getMetaMap();
@@ -489,9 +524,45 @@
       });
     }
 
+    const now = Date.now();
+    for (const item of merged) {
+      const meta = metaMap[item.name] || {};
+      const old = previous.get(item.name);
+      const state = statusMap[item.name] || { everOnline: false, offlineSince: 0 };
+      if (item.online) {
+        state.everOnline = true;
+        state.lastOnline = now;
+        state.offlineSince = 0;
+      } else if (old && old.online) {
+        state.everOnline = true;
+        state.offlineSince = now;
+      } else if (!state.offlineSince && state.everOnline) {
+        state.offlineSince = parseRouterDate(item.lastOut);
+      }
+      item.createdAt = Number(meta.createdAt) || 0;
+      item.everOnline = Boolean(state.everOnline);
+      item.offlineSince = Number(state.offlineSince) || 0;
+      item.status = item.disabled ? 'disabled' : item.online ? 'online' : (!item.everOnline && item.createdAt ? 'new' : 'offline');
+      statusMap[item.name] = state;
+    }
+    writeScopedJSON('nova_pppoe_status_v1', statusMap);
     S.items = merged;
-    S.towers = Array.from(towerCounts.entries())
-      .map(([name, count]) => ({ name, count }))
+    const towerMap = new Map();
+    for (const [name] of towerCounts.entries()) towerMap.set(name, { name, count: 0, online: 0, offline: 0, disabled: 0, fresh: 0 });
+    for (const item of merged) {
+      if (!item.tower) continue;
+      const row = towerMap.get(item.tower) || { name: item.tower, count: 0, online: 0, offline: 0, disabled: 0, fresh: 0 };
+      row.count++;
+      if (item.status === 'online') row.online++;
+      else if (item.status === 'offline') row.offline++;
+      else if (item.status === 'disabled') row.disabled++;
+      else if (item.status === 'new') row.fresh++;
+      towerMap.set(item.tower, row);
+    }
+    getTowerRegistry().forEach((t) => {
+      if (!towerMap.has(t.name)) towerMap.set(t.name, { name: t.name, count: 0, online: 0, offline: 0, disabled: 0, fresh: 0, area: t.area, note: t.note });
+    });
+    S.towers = Array.from(towerMap.values())
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'ar'));
   }
 
@@ -557,6 +628,15 @@
         }
         S.prevIfSnap = { at: now, map: nextMap };
         S.speeds = nextSpeeds; S.totalDlBps = sumDl; S.totalUlBps = sumUl;
+        if (now - S.lastActivePoll >= 12000) {
+          const activeRes = await api('/ppp/active/print', { '.proplist': P_ACTIVE }, 15000);
+          if (activeRes.ok) {
+            S.actives = activeRes.data;
+            S.lastActivePoll = now;
+            rebuildItems();
+            renderStats(); renderFilters(); renderList();
+          }
+        }
         paintLiveSpeeds();
       });
     } catch (_) { retryDelay = 2000; }
@@ -927,7 +1007,8 @@
         phone: form.phone,
         routerPort: '80',
         gps: '',
-        paidAt: ''
+        paidAt: '',
+        createdAt: Date.now()
       };
       await must('/ppp/secret/add', {
         name: uname,
@@ -937,10 +1018,45 @@
         comment: composeComment(meta)
       });
       saveUserMeta(uname, meta);
+      const statusMap = readScopedJSON('nova_pppoe_status_v1', {});
+      statusMap[uname] = Object.assign({}, statusMap[uname] || {}, { everOnline: false, offlineSince: 0, createdAt: meta.createdAt });
+      writeScopedJSON('nova_pppoe_status_v1', statusMap);
       S.modal = null;
       toast(`تم إنشاء حساب ${uname} بنجاح ✓`, 'ok');
     });
     if (ok) await refresh(true);
+  }
+
+  async function deleteSubscriber(user) {
+    const item = findItem(user);
+    if (!item || !item.id) { toast('لا يوجد حساب PPPoE قابل للحذف على الراوتر', 'err'); return; }
+    const ok = await runAction(async () => {
+      if (item.activeId) await must('/ppp/active/remove', { '.id': item.activeId });
+      await must('/ppp/secret/remove', { '.id': item.id });
+      const check = await must('/ppp/secret/print', { '.proplist': 'name' }, 20000);
+      if (check.some((row) => String(row.name || '') === user)) throw new Error('ما زال الحساب ظاهراً في الراوتر بعد طلب الحذف');
+      const meta = getMetaMap();
+      delete meta[user];
+      writeJSON(LS_META, meta);
+      const statuses = readScopedJSON('nova_pppoe_status_v1', {});
+      delete statuses[user];
+      writeScopedJSON('nova_pppoe_status_v1', statuses);
+      S.modal = null; S.sheetUser = null; S.detailUser = null;
+      toast('تم حذف الحساب من الراوتر ✓', 'ok');
+    });
+    if (ok) await refresh(true);
+  }
+
+  function saveTower(form) {
+    const name = String(form.name || '').trim().replace(/[;#]/g, ' ');
+    if (!name) { toast('اكتب اسم البرج أولاً', 'err'); return; }
+    const rows = getTowerRegistry();
+    if (rows.some((x) => x.name.toLowerCase() === name.toLowerCase())) { toast('هذا البرج مسجل مسبقاً', 'err'); return; }
+    rows.push({ name, area: String(form.area || '').trim(), note: String(form.note || '').trim(), createdAt: Date.now() });
+    if (!writeScopedJSON('nova_pppoe_towers_v1', rows)) { toast('تعذر حفظ البرج على هذا الهاتف', 'err'); return; }
+    S.modal = null;
+    rebuildItems(); renderAll();
+    toast('تمت إضافة البرج إلى قائمة البرودباند ✓', 'ok');
   }
 
   function buildWhatsAppText(item, kind) {
@@ -1020,7 +1136,8 @@
     let list = S.items.filter((x) => {
       if (S.towerFilter && x.tower !== S.towerFilter) return false;
       if (S.filter === 'online' && !x.online) return false;
-      if (S.filter === 'offline' && (x.online || x.disabled)) return false;
+      if (S.filter === 'offline' && x.status !== 'offline') return false;
+      if (S.filter === 'new' && x.status !== 'new') return false;
       if (S.filter === 'expired' && x.expState.key !== 'expired' && x.expState.key !== 'soon') return false;
       if (S.filter === 'disabled' && !x.disabled) return false;
       if (S.filter === 'turbo' && !x.turbo) return false;
@@ -1120,6 +1237,20 @@
 #nppp-root .nppp-card.exp::before {background:var(--er)}
 #nppp-root .nppp-card.dis::before {background:#991B1B}
 #nppp-root .nppp-card.trb::before {background:var(--bl)}
+#nppp-root .nppp-card.state-online::before {background:#22C55E;box-shadow:0 0 12px rgba(34,197,94,.35)}
+#nppp-root .nppp-card.state-offline::before {background:#EF4444;box-shadow:0 0 12px rgba(239,68,68,.28)}
+#nppp-root .nppp-card.state-disabled::before {background:#64748B}
+#nppp-root .nppp-card.state-new::before {background:#FACC15;box-shadow:0 0 12px rgba(250,204,21,.28)}
+#nppp-root .nppp-dot.online {background:#22C55E;box-shadow:0 0 8px rgba(34,197,94,.65)}
+#nppp-root .nppp-dot.offline {background:#EF4444;box-shadow:0 0 8px rgba(239,68,68,.55)}
+#nppp-root .nppp-dot.disabled {background:#64748B}
+#nppp-root .nppp-dot.new {background:#FACC15;box-shadow:0 0 8px rgba(250,204,21,.55)}
+#nppp-root .nppp-tag.state-online {color:#4ADE80;background:rgba(34,197,94,.12);border-color:rgba(34,197,94,.28)}
+#nppp-root .nppp-tag.state-offline {color:#FCA5A5;background:rgba(239,68,68,.13);border-color:rgba(239,68,68,.3)}
+#nppp-root .nppp-tag.state-disabled {color:#CBD5E1;background:rgba(100,116,139,.16);border-color:rgba(148,163,184,.25)}
+#nppp-root .nppp-tag.state-new {color:#FDE047;background:rgba(250,204,21,.12);border-color:rgba(250,204,21,.28)}
+#nppp-root .nppp-tpill.alarm {border-color:#EF4444;background:rgba(239,68,68,.13);color:#FCA5A5}
+#nppp-root .nppp-delete-account {margin-top:12px;background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.42);color:#FCA5A5}
 
 #nppp-root .nppp-cmain {flex:1;min-width:0;cursor:pointer}
 #nppp-root .nppp-crow1 {display:flex;align-items:center;gap:6px;min-width:0}
@@ -1258,6 +1389,7 @@
         </div>
         <div class="nppp-acts">
           <button type="button" class="nppp-ico" data-act="cashbox" title="صندوق التحصيل">💰</button>
+          <button type="button" class="nppp-ico" data-act="add-tower" title="إضافة برج مشتركين">＋ برج</button>
           <button type="button" class="nppp-ico gold" data-act="open-add">+ جديد</button>
           <button type="button" class="nppp-ico" id="nppp-ref-btn" data-act="refresh" title="تحديث">↻</button>
           <button type="button" class="nppp-ico" data-act="close" aria-label="إغلاق">×</button>
@@ -1294,7 +1426,7 @@
     const stEl = q('#nppp-stats');
     if (!stEl) return;
     const onlineCnt = S.items.filter((x) => x.online).length;
-    const offlineCnt = S.items.filter((x) => !x.online && !x.disabled).length;
+    const offlineCnt = S.items.filter((x) => x.status === 'offline').length;
     const expiredCnt = S.items.filter((x) => x.expState.key === 'expired').length;
     const totalSpeedTxt = (S.totalDlBps / 1000000).toFixed(1) + 'M';
 
@@ -1315,7 +1447,8 @@
     const tEl = q('#nppp-towers');
     if (!fEl || !tEl) return;
     const onlineCnt = S.items.filter((x) => x.online).length;
-    const offlineCnt = S.items.filter((x) => !x.online && !x.disabled).length;
+    const offlineCnt = S.items.filter((x) => x.status === 'offline').length;
+    const newCnt = S.items.filter((x) => x.status === 'new').length;
     const expiredCnt = S.items.filter((x) => x.expState.key === 'expired' || x.expState.key === 'soon').length;
     const disabledCnt = S.items.filter((x) => x.disabled).length;
     const turboCnt = S.items.filter((x) => Boolean(x.turbo)).length;
@@ -1324,6 +1457,7 @@
       ['all', `الكل (${S.items.length})`],
       ['online', `متصل (${onlineCnt})`],
       ['offline', `مقطوع (${offlineCnt})`],
+      ['new', `جديد لم يتصل (${newCnt})`],
       ['expired', `منتهي (${expiredCnt})`],
       ['top', 'أعلى سحب']
     ];
@@ -1337,9 +1471,11 @@
     if (S.towers.length) {
       tEl.hidden = false;
       tEl.innerHTML = `<button type="button" class="nppp-tpill ${!S.towerFilter ? 'on' : ''}" data-act="twr" data-t="">كل الأبراج</button>` +
-        S.towers.map((t) =>
-          `<button type="button" class="nppp-tpill ${S.towerFilter === t.name ? 'on' : ''}" data-act="twr" data-t="${esc(t.name)}">📡 <bdi>${esc(t.name)}</bdi> (${t.count})</button>`
-        ).join('');
+        S.towers.map((t) => {
+          const base = Math.max(1, t.online + t.offline);
+          const alarm = t.offline >= 2 && t.offline / base >= .4;
+          return `<button type="button" class="nppp-tpill ${alarm ? 'alarm' : ''} ${S.towerFilter === t.name ? 'on' : ''}" data-act="twr" data-t="${esc(t.name)}">📡 <bdi>${esc(t.name)}</bdi> • ${t.online}/${t.count} ${alarm ? '⚠ انقطاع جماعي محتمل' : ''}</button>`;
+        }).join('');
     } else {
       tEl.hidden = true;
       tEl.innerHTML = '';
@@ -1351,14 +1487,15 @@
     const ulSp = fmtSpeedParts(x.ulBps);
     const pct = Math.min(1, x.dlBps / 6000000);
     const offset = (RING_C * (1 - (x.online ? Math.max(0.05, pct) : 0))).toFixed(1);
-    const ringCol = !x.online ? '#334155' : (x.dlBps >= 3500000 ? '#EF4444' : (x.dlBps >= 1500000 ? '#F59E0B' : '#22C55E'));
-    const cardCls = x.disabled ? 'dis' : (x.turbo ? 'trb' : (x.expState.key === 'expired' ? 'exp' : (x.online ? 'on' : '')));
+    const ringCol = x.status === 'online' ? (x.dlBps >= 3500000 ? '#EF4444' : (x.dlBps >= 1500000 ? '#F59E0B' : '#22C55E')) : x.status === 'new' ? '#FACC15' : x.status === 'disabled' ? '#64748B' : '#EF4444';
+    const cardCls = 'state-' + x.status + (x.turbo ? ' trb' : '');
+    const statusLabel = x.status === 'disabled' ? 'معطّل' : x.status === 'new' ? 'جديد • لم يتصل بعد' : x.status === 'online' ? 'يعمل الآن' : ('مقطوع' + (x.offlineSince ? ' منذ ' + offlineDuration(x.offlineSince) : ' • وقت الفصل غير مسجل'));
 
     return `
       <article class="nppp-card ${cardCls}">
         <div class="nppp-cmain" data-act="sheet" data-u="${esc(x.name)}">
           <div class="nppp-crow1">
-            <span class="nppp-dot ${x.online ? 'on' : ''}"></span>
+            <span class="nppp-dot ${x.status}"></span>
             <span class="nppp-user"><bdi>${esc(x.name)}</bdi></span>
             ${x.fullName ? `<span class="nppp-name">• ${esc(x.fullName)}</span>` : ''}
           </div>
@@ -1366,7 +1503,7 @@
             <span class="nppp-tag gold"><bdi>${esc(x.profile)}</bdi></span>
             ${x.tower ? `<span class="nppp-tag sky">📡 <bdi>${esc(x.tower)}</bdi></span>` : ''}
             ${x.price ? `<span class="nppp-tag"><bdi>${esc(x.price)}$</bdi></span>` : ''}
-            ${x.disabled ? `<span class="nppp-tag err">معطّل</span>` : ''}
+            <span class="nppp-tag state-${x.status}">${esc(statusLabel)}</span>
             ${x.turbo ? `<span class="nppp-tag sky">⚡ <bdi>${esc(x.turbo.maxLimit)}</bdi></span>` : ''}
             ${x.expState.label ? `<span class="nppp-tag ${x.expState.key === 'expired' ? 'err' : (x.expState.key === 'soon' ? 'warn' : 'ok')}"><bdi>${esc(x.expState.label)}</bdi></span>` : ''}
             ${x.online && x.uptimeShort ? `<span class="nppp-tag">⏱ ${esc(x.uptimeShort)}</span>` : ''}
@@ -1470,6 +1607,7 @@
             <button type="button" class="nppp-util" data-act="open-edit" data-u="${esc(x.name)}"><span>✏️</span>تعديل</button>
             <button type="button" class="nppp-util" data-act="wa-remind" data-u="${esc(x.name)}"><span>💬</span>واتساب</button>
           </div>
+          <button type="button" class="nppp-btn nppp-btn-red nppp-delete-account" data-act="open-delete" data-u="${esc(x.name)}">🗑 حذف الحساب نهائياً</button>
         </div>
       </div>`;
   }
@@ -1530,6 +1668,33 @@
     if (!host) return;
     if (!S.modal) { host.innerHTML = ''; return; }
     const m = S.modal;
+
+    if (m.type === 'tower') {
+      host.innerHTML = `
+        <div class="nppp-ov" data-act="close-modal"><div class="nppp-sh" data-stop="1">
+          <div class="nppp-grab"></div><div class="nppp-sh-title">＋ إضافة برج مشتركين</div>
+          <div class="nppp-box">هذا يسجل اسم البرج لتجميع حسابات PPPoE وربط المشتركين به؛ لا يدّعي فحص جهاز البرج أو إشارته.</div>
+          <div class="nppp-field"><label>اسم البرج</label><input id="nppp-tower-name" class="nppp-in" placeholder="مثال: برج الشمال"></div>
+          <div class="nppp-field"><label>المنطقة (اختياري)</label><input id="nppp-tower-area" class="nppp-in" placeholder="اسم المنطقة أو القرية"></div>
+          <div class="nppp-field"><label>ملاحظة (اختياري)</label><input id="nppp-tower-note" class="nppp-in" placeholder="القطاع أو نوع الربط"></div>
+          <button type="button" class="nppp-btn nppp-btn-gold" data-act="submit-tower">حفظ البرج</button>
+          <button type="button" class="nppp-btn nppp-btn-ghost" data-act="close-modal">إلغاء</button>
+        </div></div>`;
+      return;
+    }
+
+    if (m.type === 'delete') {
+      const x = findItem(m.user);
+      if (!x) { host.innerHTML = ''; return; }
+      host.innerHTML = `
+        <div class="nppp-ov" data-act="close-modal"><div class="nppp-sh" data-stop="1">
+          <div class="nppp-grab"></div><div class="nppp-sh-title">تأكيد حذف الحساب</div>
+          <div class="nppp-box err">سيُحذف حساب PPPoE <bdi class="num">${esc(x.name)}</bdi> نهائياً من الراوتر، وستُفصل جلسته إن كانت نشطة. سجل الدفعات المحلي سيبقى محفوظاً للمراجعة المحاسبية.</div>
+          <button type="button" class="nppp-btn nppp-btn-red" data-act="confirm-delete" data-u="${esc(x.name)}">نعم، احذف الحساب نهائياً</button>
+          <button type="button" class="nppp-btn nppp-btn-ghost" data-act="close-modal">تراجع</button>
+        </div></div>`;
+      return;
+    }
 
     if (m.type === 'ping') {
       const r = m.result;
@@ -1720,7 +1885,7 @@
             <div class="nppp-field"><label>الباقة</label><select id="nppp-f-prof" class="nppp-in">${opts || `<option value="${esc(x.profile)}">${esc(x.profile)}</option>`}</select></div></div>
             <div class="nppp-field"><label>الاسم الكامل</label><input id="nppp-f-full" class="nppp-in" value="${esc(x.fullName)}"></div>
             <div class="nppp-grid2">
-              <div class="nppp-field"><label>البرج / القطاع</label><input id="nppp-f-tower" class="nppp-in" placeholder="موحسن" value="${esc(x.tower)}"></div>
+              <div class="nppp-field"><label>البرج / القطاع</label><select id="nppp-f-tower" class="nppp-in">${towerOptions(x.tower)}</select></div>
               <div class="nppp-field"><label>السعر ($)</label><input id="nppp-f-price" class="nppp-in" type="number" step="0.5" value="${esc(x.price)}"></div>
             </div>
             <div class="nppp-grid2">
@@ -1811,7 +1976,7 @@
 
     const act = btn.dataset.act;
     const u = btn.dataset.u || '';
-    if (['sheet','open-detail','ping','open-pay','open-profile','open-turbo','open-cut','open-router','open-gps','open-edit','open-add','cashbox','submit-edit','submit-add','submit-pay','submit-profile','apply-turbo','do-kick','do-disable','do-enable','save-gps'].includes(act)) stopLiveLoop();
+    if (['sheet','open-detail','ping','open-pay','open-profile','open-turbo','open-cut','open-router','open-gps','open-edit','open-add','open-delete','confirm-delete','add-tower','submit-tower','cashbox','submit-edit','submit-add','submit-pay','submit-profile','apply-turbo','do-kick','do-disable','do-enable','save-gps'].includes(act)) stopLiveLoop();
 
     if (act === 'close') close();
     else if (act === 'refresh') refresh(false);
@@ -1899,6 +2064,16 @@
     }
     else if (act === 'open-edit') { S.sheetUser = null; renderSheet(); S.modal = { type: 'edit', user: u }; renderModal(); }
     else if (act === 'open-add') { S.modal = { type: 'add' }; renderModal(); }
+    else if (act === 'add-tower') { S.modal = { type: 'tower' }; renderModal(); }
+    else if (act === 'submit-tower') {
+      saveTower({
+        name: (q('#nppp-tower-name') || {}).value || '',
+        area: (q('#nppp-tower-area') || {}).value || '',
+        note: (q('#nppp-tower-note') || {}).value || ''
+      });
+    }
+    else if (act === 'open-delete') { S.modal = { type: 'delete', user: u }; renderModal(); }
+    else if (act === 'confirm-delete') { deleteSubscriber(u); }
     else if (act === 'submit-edit') {
       saveEditAccount(u, {
         password: (q('#nppp-f-pass') || {}).value || '',
@@ -1958,6 +2133,8 @@
   /* -------------------- الواجهة العامة -------------------- */
   async function open(opts) {
     if (opts) S.opts = opts;
+    const nextScope = String(S.opts.routerKey || 'default');
+    if (S.scope !== nextScope) { S.scope = nextScope; S.items = []; S.prevIfSnap = null; S.lastActivePoll = 0; }
     ensureDom();
     if (!S.historyGuard) {
       try {
