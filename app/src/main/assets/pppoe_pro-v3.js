@@ -634,10 +634,10 @@
         S.prevIfSnap = { at: now, map: nextMap };
         S.speeds = nextSpeeds; S.totalDlBps = sumDl; S.totalUlBps = sumUl;
         if (now - S.lastActivePoll >= 12000) {
+          S.lastActivePoll = now;
           const activeRes = await api('/ppp/active/print', { '.proplist': P_ACTIVE }, 15000);
           if (activeRes.ok) {
             S.actives = activeRes.data;
-            S.lastActivePoll = now;
             rebuildItems();
             renderStats(); renderFilters();
             const listEl = q('#nppp-list'), oldTop = listEl ? listEl.scrollTop : 0;
