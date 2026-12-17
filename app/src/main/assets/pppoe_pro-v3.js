@@ -540,6 +540,7 @@
         state.offlineSince = 0;
       } else if (old && old.online) {
         state.everOnline = true;
+        state.flaps = Math.max(0, num(state.flaps)) + 1;
         state.offlineSince = now;
       } else if (!state.offlineSince && state.everOnline) {
         state.offlineSince = parseRouterDate(item.lastOut);
@@ -1552,6 +1553,18 @@
     el.innerHTML = filtered.map(cardHTML).join('');
   }
 
+
+  const PROOF_BRAND_KEY='nova_pppoe_proof_brand_v1';
+  function proofBrand(){try{return localStorage.getItem(PROOF_BRAND_KEY)||'SAIF.NET';}catch(_){return 'SAIF.NET';}}
+  function proofStats(rows,count){const a=(rows||[]).filter(x=>x&&x.time!==undefined&&!x.status).map(x=>pingMsFromRouter(x.time)).filter(Number.isFinite),m=(rows||[]).find(x=>x&&(x.sent!==undefined||x.received!==undefined))||{},sent=Math.max(0,num(m.sent)||count),recv=Math.min(sent,m.received!==undefined?num(m.received):a.length);let j=0;for(let i=1;i<a.length;i++)j+=Math.abs(a[i]-a[i-1]);return {loss:sent?Math.round((sent-recv)*100/sent):100,avg:a.length?a.reduce((x,y)=>x+y,0)/a.length:0,jitter:a.length>1?j/(a.length-1):0};}
+  async function proofPing(ip,count,interval){if(!ip)return {loss:100,avg:0,jitter:0};let r=await api('/ping',{address:ip,count:String(count),interval},12000);if(!r.ok&&/interval|unknown|invalid|argument|syntax/i.test(r.error||''))r=await api('/ping',{address:ip,count:String(count)},12000);if(!r.ok)throw new Error(r.error||'فشل فحص البنج');return proofStats(r.data,count);}
+  function proofRate(p){const m=String(p||'').match(/(\d+(?:\.\d+)?)\s*([kmg])?/i);return m?Number(m[1])*({k:1e3,m:1e6,g:1e9}[(m[2]||'m').toLowerCase()]||1e6):0;}
+  function proofVerdict(x,m,c){const pulling=x.dlBps>1000||x.ulBps>1000,cap=proofRate(x.profile);if(m.loss===0&&c.loss===0&&c.avg<=45)return cap&&x.dlBps>=cap*.78?['gold','⚡ السرعة واصلة كاملة لراوترك الآن — يوجد استهلاك عالٍ من أحد الأجهزة داخل المنزل','راجع الأجهزة المتصلة واستهلاكها داخل المنزل.']:['green','✅ خط الشبكة والإنترنت الرئيسي سليمان 100% — المشكلة داخل راوتر المنزل أو ضعف تغطية الواي فاي','افحص تغطية Wi‑Fi وإعدادات الراوتر المنزلي.'];if(x.online&&pulling&&c.loss===100&&m.loss===0)return ['green','✅ الاتصال شغّال والإنترنت الرئيسي سليم — راوترك المنزلي يحجب فحص الاستجابة (ICMP)','قد يحجب الراوتر المنزلي ICMP؛ وهذا لا يعني انقطاع الإنترنت.'];if(m.loss===0&&(c.loss>0||c.avg>45))return ['gold','⚠️ الإنترنت الرئيسي سليم — يوجد تذبذب في الإشارة أو الكيبل الواصل لراوترك ويحتاج فحصاً فنياً','يرجى فحص الكيبل والتوصيلات وجودة الإشارة.'];return ['gold','⚠️ يوجد ضغط مؤقت على خط المصدر الرئيسي وجارٍ المتابعة','نعمل على متابعة جودة المصدر الرئيسي.'];}
+  function drawProofCanvas(cv,d){const c=cv.getContext('2d'),W=1080,H=1350;cv.width=W;cv.height=H;const g=c.createLinearGradient(0,0,W,H);g.addColorStop(0,'#070A12');g.addColorStop(1,'#111722');c.fillStyle=g;c.fillRect(0,0,W,H);const glow=c.createRadialGradient(540,0,10,540,0,700);glow.addColorStop(0,'rgba(245,218,130,.2)');glow.addColorStop(1,'rgba(245,218,130,0)');c.fillStyle=glow;c.fillRect(0,0,W,700);const gold=c.createLinearGradient(20,0,1060,1350);gold.addColorStop(0,'#F5DA82');gold.addColorStop(.5,'#D4AF37');gold.addColorStop(1,'#9A7214');c.strokeStyle=gold;c.lineWidth=4;c.strokeRect(24,24,1032,1302);c.lineWidth=1;c.strokeRect(38,38,1004,1274);function t(s,x,y,z,col,align){c.save();c.direction='rtl';c.textAlign=align||'right';c.font='700 '+z+'px sans-serif';c.fillStyle=col||'#F7F1DF';c.fillText(String(s||'—'),x,y);c.restore();}function b(x,y,w,h){c.fillStyle='rgba(255,255,255,.045)';c.strokeStyle='rgba(245,218,130,.28)';c.lineWidth=2;c.beginPath();c.roundRect(x,y,w,h,22);c.fill();c.stroke();}function wrap(s,x,y,max,line,z){c.save();c.direction='rtl';c.textAlign='right';c.font='600 '+z+'px sans-serif';c.fillStyle='#F8F4E8';let row='',n=0;for(const w of String(s||'').split(/\s+/)){const q=row?row+' '+w:w;if(c.measureText(q).width>max&&row){c.fillText(row,x,y+n*line);row=w;if(++n===3)break;}else row=q;}if(row&&n<3)c.fillText(row,x,y+n*line);c.restore();}t(d.brand,540,112,54,'#F5DA82','center');t('شهادة فحص جودة الاتصال',540,166,30,'#F7F1DF','center');t(d.date,540,207,18,'#AEB4C2','center');b(70,240,940,170);t(d.item.fullName||d.item.name,965,292,32,'#F5DA82');t('اسم المستخدم: '+d.item.name,965,335,22);t('الباقة: '+d.item.profile+' • مدة الاتصال: '+(fmtUptime(d.item.uptime)||'غير متصل'),965,375,20,'#C9CDD5');t('الراوتر: '+d.vendor,965,402,18,'#AEB4C2');const dl=fmtSpeedParts(d.item.dlBps),ul=fmtSpeedParts(d.item.ulBps),cards=[[70,435,'الإنترنت الرئيسي',d.main.avg.toFixed(1)+' ms','الفقدان '+d.main.loss+'%'],[550,435,'الخط لراوترك',d.client.loss===100?'يحجب ICMP':d.client.avg.toFixed(1)+' ms','اهتزاز '+d.client.jitter.toFixed(1)+' ms • فقدان '+d.client.loss+'%'],[70,648,'السحب الحي الآن','↓ '+dl.val+' '+dl.unit,'↑ '+ul.val+' '+ul.unit],[550,648,'استقرار الخط',d.flaps+' انقطاع','CPU '+(d.cpu==null?'—':d.cpu+'%')]];cards.forEach(a=>{b(a[0],a[1],460,185);t(a[2],a[0]+420,a[1]+43,22,'#D9BD70');t(a[3],a[0]+420,a[1]+105,35,'#FFF');t(a[4],a[0]+420,a[1]+151,18,'#B9C0CC');});b(70,875,940,290);t('الخلاصة الفنية',965,930,26,d.verdict[0]==='green'?'#54D69A':'#F5DA82');wrap(d.verdict[1],965,990,850,42,25);wrap(d.verdict[2],965,1125,850,20);t('تقرير مبني على قراءات الراوتر وقت الفحص • NOVA',540,1295,17,'#8E95A3','center');}
+  function proofText(d){return '🛡 شهادة فحص جودة الاتصال — '+d.brand+'\n'+d.date+'\nالمشترك: '+(d.item.fullName||d.item.name)+'\nاليوزر: '+d.item.name+'\nالباقة: '+d.item.profile+'\nالإنترنت الرئيسي: '+d.main.avg.toFixed(1)+'ms • فقدان '+d.main.loss+'%\nالخط للمشترك: '+d.client.avg.toFixed(1)+'ms • اهتزاز '+d.client.jitter.toFixed(1)+'ms • فقدان '+d.client.loss+'%\nالانقطاعات: '+d.flaps+' • CPU: '+(d.cpu==null?'غير متاح':d.cpu+'%')+'\n'+d.verdict[1]+'\n'+d.verdict[2];}
+  async function runProof(user){const item=findItem(user);if(!item){toast('تعذر العثور على المشترك','err');return;}stopLiveLoop();while(S.liveInFlight)await sleep(25);S.modal={type:'proof',user,step:0,stepLabel:'تهيئة الفحص',result:null,error:''};renderModal();try{const dta=await withLive(async()=>{S.modal.step=1;S.modal.stepLabel='فحص الخط الواصل للمشترك';renderModal();const client=await proofPing(item.ip,4,'500ms');S.modal.step=2;S.modal.stepLabel='فحص خط الإنترنت الرئيسي';renderModal();const main=await proofPing('8.8.8.8',3,'400ms');S.modal.step=3;S.modal.stepLabel='قراءة حالة السيرفر';renderModal();const rr=await api('/system/resource/print',{},10000),cpu=rr.ok&&rr.data[0]&&rr.data[0]['cpu-load']!==undefined?num(rr.data[0]['cpu-load']):null;S.modal.step=4;S.modal.stepLabel='تجميع السحب الحي والاستقرار';renderModal();const status=readScopedJSON('nova_pppoe_status_v1',{}),fresh=findItem(user)||item;return {item:Object.assign({},fresh),client,main,cpu,flaps:num(status[user]&&status[user].flaps),vendor:vendorOf(fresh.mac),verdict:proofVerdict(fresh,main,client),brand:proofBrand(),date:new Date().toLocaleString('ar',{dateStyle:'full',timeStyle:'medium'})};});if(!S.modal||S.modal.type!=='proof')return;S.modal.result=dta;S.modal.step=5;S.modal.stepLabel='اكتمل الفحص';renderModal();}catch(e){if(S.modal&&S.modal.type==='proof'){S.modal.error=errText(e);renderModal();}}}
+  function redrawProof(){if(!S.modal||S.modal.type!=='proof'||!S.modal.result)return;const inp=q('#nppp-proof-brand'),dta=S.modal.result;if(inp){dta.brand=inp.value.trim()||'SAIF.NET';try{localStorage.setItem(PROOF_BRAND_KEY,dta.brand);}catch(_){}}const cv=q('#nppp-proof-canvas');if(cv)drawProofCanvas(cv,dta);}
+
   function renderSheet() {
     const host = q('#nppp-sheet-host');
     if (!host) return;
@@ -1617,6 +1630,7 @@
             <button type="button" class="nppp-util" data-act="open-edit" data-u="${esc(x.name)}"><span>✏️</span>تعديل</button>
             <button type="button" class="nppp-util" data-act="wa-remind" data-u="${esc(x.name)}"><span>💬</span>واتساب</button>
           </div>
+          <button type="button" class="nppp-btn nppp-btn-gold" data-act="open-proof" data-u="${esc(x.name)}" style="font-weight:900;background:linear-gradient(110deg,#F5DA82,#D4AF37,#9A7214);color:#17130A">🛡 بطاقة إثبات البراءة</button>
           <button type="button" class="nppp-btn nppp-btn-red nppp-delete-account" data-act="open-delete" data-u="${esc(x.name)}">🗑 حذف الحساب نهائياً</button>
         </div>
       </div>`;
@@ -1678,6 +1692,22 @@
     if (!host) return;
     if (!S.modal) { host.innerHTML = ''; return; }
     const m = S.modal;
+
+    if (m.type === 'proof') {
+      host.innerHTML = `
+        <div class="nppp-ov" data-act="close-proof"><div class="nppp-sh" data-stop="1" style="max-height:94vh;overflow:auto">
+          <div class="nppp-grab"></div><div class="nppp-sh-head"><div><div class="nppp-sh-title">🛡 بطاقة إثبات براءة الشبكة</div><div class="nppp-sh-meta">${esc(m.stepLabel||'جاري الفحص')}</div></div><button class="nppp-ico" data-act="close-proof">×</button></div>
+          ${m.error?`<div class="nppp-box err">${esc(m.error)}</div>`:''}
+          ${!m.result?`<div class="nppp-box">${['تهيئة الفحص','فحص الخط الواصل للمشترك','فحص خط الإنترنت الرئيسي','قراءة حالة السيرفر','تجميع السحب الحي والاستقرار','اكتمل الفحص'].map((v,i)=>`<div style="padding:7px;color:${i===m.step?'#F5DA82':i<m.step?'#4ADE80':'#89909E'}">${i<m.step?'✓':i===m.step?'◉':'○'} ${v}</div>`).join('')}</div>`: `
+          <div class="nppp-field"><label>اسم الشبكة على البطاقة</label><input id="nppp-proof-brand" class="nppp-in" maxlength="32" value="${esc(m.result.brand)}"></div>
+          <div style="background:#070A12;border:1px solid #D4AF37;border-radius:14px;padding:5px"><canvas id="nppp-proof-canvas" width="1080" height="1350" style="width:100%;height:auto;display:block"></canvas></div>
+          <button class="nppp-btn nppp-btn-gold" data-act="share-proof">📤 إرسال الصورة للواتساب</button>
+          <button class="nppp-btn nppp-btn-ghost" data-act="copy-proof">📋 نسخ التقرير كنص</button>
+          <button class="nppp-btn nppp-btn-ghost" data-act="rerun-proof" data-u="${esc(m.user)}">🔄 إعادة الفحص</button>`}
+          <button class="nppp-btn nppp-btn-ghost" data-act="close-proof">إغلاق</button>
+        </div></div>`;
+      if(m.result)setTimeout(redrawProof,0);return;
+    }
 
     if (m.type === 'tower') {
       host.innerHTML = `
@@ -1976,6 +2006,7 @@
       S.searchTimer = setTimeout(() => { S.search = val; renderList(); }, 150);
     } else if (e.target && e.target.id === 'nppp-pay-days') updatePayPreview();
     else if (e.target && e.target.id === 'nppp-pay-amt' && S.modal && S.modal.type === 'pay') S.modal.payAmount = e.target.value;
+    else if (e.target && e.target.id === 'nppp-proof-brand') redrawProof();
   }
 
   function onClick(e) {
@@ -1989,6 +2020,10 @@
     if (['sheet','open-detail','ping','open-pay','open-profile','open-turbo','open-cut','open-router','open-gps','open-edit','open-add','open-delete','confirm-delete','add-tower','submit-tower','cashbox','submit-edit','submit-add','submit-pay','submit-profile','apply-turbo','do-kick','do-disable','do-enable','save-gps'].includes(act)) stopLiveLoop();
 
     if (act === 'close') close();
+    else if (act === 'open-proof' || act === 'rerun-proof') runProof(u);
+    else if (act === 'close-proof') { S.modal=null; renderModal(); startLiveLoop(); }
+    else if (act === 'share-proof') { if(S.modal&&S.modal.result){redrawProof();const cv=q('#nppp-proof-canvas'),dta=S.modal.result,url=cv.toDataURL('image/png'),name='proof_'+dta.item.name.replace(/[^a-zA-Z0-9_-]/g,'_')+'.png',caption=proofText(dta);if(w.NA&&w.NA.shareImageBase64){try{if(w.NA.shareImageBase64(url,name,caption)===false)throw Error('share failed');}catch(_){const a=d.createElement('a');a.href=url;a.download=name;a.click();}}else{const a=d.createElement('a');a.href=url;a.download=name;a.click();}}}
+    else if (act === 'copy-proof') { if(S.modal&&S.modal.result)copyText(proofText(S.modal.result)).then(()=>toast('تم نسخ التقرير ✓','ok')); }
     else if (act === 'refresh') refresh(false);
     else if (act === 'live') measureLiveSpeeds(false);
     else if (act === 'flt') { S.filter = btn.dataset.f; renderFilters(); renderList(); }
@@ -2187,6 +2222,7 @@
   }
 
   function handleBack() {
+    if (S.modal && S.modal.type === 'proof') { S.modal=null; renderModal(); startLiveLoop(); return true; }
     if (S.modal) { S.modal = null; renderModal(); startLiveLoop(); return true; }
     if (S.detailUser) { S.detailUser = null; renderDetail(); startLiveLoop(); return true; }
     if (S.sheetUser) { S.sheetUser = null; renderSheet(); startLiveLoop(); return true; }
