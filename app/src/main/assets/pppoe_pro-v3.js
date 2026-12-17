@@ -176,6 +176,11 @@
     if (!value) return 0;
     let stamp = Date.parse(value);
     if (!Number.isFinite(stamp)) stamp = Date.parse(value.replace(/\s+/, 'T'));
+    if (!Number.isFinite(stamp)) {
+      const m = value.match(/^([a-z]{3})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?/i);
+      const months = { jan:0, feb:1, mar:2, apr:3, may:4, jun:5, jul:6, aug:7, sep:8, oct:9, nov:10, dec:11 };
+      if (m && months[m[1].toLowerCase()] !== undefined) stamp = new Date(+m[3], months[m[1].toLowerCase()], +m[2], +m[4], +m[5], +(m[6] || 0)).getTime();
+    }
     return Number.isFinite(stamp) && stamp > 0 ? stamp : 0;
   }
   function offlineDuration(stamp) {
@@ -634,7 +639,10 @@
             S.actives = activeRes.data;
             S.lastActivePoll = now;
             rebuildItems();
-            renderStats(); renderFilters(); renderList();
+            renderStats(); renderFilters();
+            const listEl = q('#nppp-list'), oldTop = listEl ? listEl.scrollTop : 0;
+            renderList();
+            if (listEl) listEl.scrollTop = oldTop;
           }
         }
         paintLiveSpeeds();
@@ -1551,10 +1559,12 @@
     const x = findItem(S.sheetUser);
     if (!x) { host.innerHTML = ''; S.sheetUser = null; return; }
 
-    const badge = x.disabled ? `<span class="nppp-tag err">معطّل</span>`
+    const badge = x.status === 'disabled' ? `<span class="nppp-tag state-disabled">معطّل</span>`
+      : x.status === 'new' ? `<span class="nppp-tag state-new">جديد • لم يتصل بعد</span>`
+      : x.status === 'offline' ? `<span class="nppp-tag state-offline">مقطوع${x.offlineSince ? ' منذ ' + offlineDuration(x.offlineSince) : ''}</span>`
       : (x.expState.key === 'expired' ? `<span class="nppp-tag err">منتهي</span>`
       : (x.expState.key === 'soon' ? `<span class="nppp-tag warn"><bdi>${esc(x.expState.label)}</bdi></span>`
-      : (x.online ? `<span class="nppp-tag ok">متصل</span>` : `<span class="nppp-tag">مقطوع</span>`)));
+      : `<span class="nppp-tag state-online">متصل</span>`));
 
     host.innerHTML = `
       <div class="nppp-ov" data-act="close-sheet">
