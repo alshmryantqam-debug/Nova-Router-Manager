@@ -966,7 +966,7 @@
 
   function openExternalUrl(url) {
     const target = String(url || '').trim();
-    if (!/^https?:\\/\\//i.test(target)) {
+    if (!/^https?:\/\//i.test(target)) {
       toast('الرابط غير صالح أو غير مدعوم', 'err');
       return false;
     }
@@ -981,7 +981,6 @@
       }
     } catch (_) {}
 
-    let opened = false;
     try {
       const link = d.createElement('a');
       link.href = target;
@@ -991,12 +990,10 @@
       d.body.appendChild(link);
       link.click();
       link.remove();
-      opened = true;
     } catch (_) {}
 
-    if (!opened) {
-      try { opened = !!w.open(target, '_blank'); } catch (_) {}
-    }
+    let opened = false;
+    try { opened = !!w.open(target, '_blank'); } catch (_) {}
     if (!opened) {
       copyText(target).then((ok) => {
         toast(ok ? 'تعذر فتح الرابط؛ تم نسخه للحافظة' : 'تعذر فتح الرابط ونسخه', 'err');
@@ -1857,7 +1854,7 @@
     else if (act === 'go-router') {
       const item = findItem(u);
       const rawPort = ((q('#nppp-rport') || {}).value || '80').trim();
-      const digits = rawPort.replace(/\\D/g, '');
+      const digits = rawPort.replace(/\D/g, '');
       const numericPort = Number(digits);
       const port = digits && numericPort >= 1 && numericPort <= 65535 ? String(numericPort) : '80';
       if (item && item.ip) {
