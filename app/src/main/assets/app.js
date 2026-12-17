@@ -2030,6 +2030,17 @@
         }).catch(ex => toast(errAr(ex && ex.message || ex)));
         return;
       }
+      if (target === 'hot') {
+        close();
+        if (useDemo || !NA || !R.on) { toast('اتصل براوتر حقيقي أولاً لتشغيل إدارة الهوتسبوت'); return; }
+        if (!window.NovaHotspotPro || typeof window.NovaHotspotPro.open !== 'function') { toast('واجهة Nova Hotspot Pro غير محمّلة'); return; }
+        window.NovaHotspotPro.open({
+          runCmd: runCmd,
+          onPauseLive: pauseHomeLive,
+          onResumeLive: resumeHomeLive
+        }).catch(ex => toast(errAr(ex && ex.message || ex)));
+        return;
+      }
       close(); go(target); return;
     }
     if (a == 'reload') { toast('تحديث…'); await poll(true); if (LD[pg]) await LD[pg](); else render(); return; }
