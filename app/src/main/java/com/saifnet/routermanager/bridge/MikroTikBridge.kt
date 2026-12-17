@@ -316,7 +316,42 @@ class MikroTikBridge(
     }
 
     @JavascriptInterface
-    fun shareImageBase64(title: String, base64Png: String, caption: String) {
+    fun shareImageBase64(dataUrl: String, fileName: String, caption: String): Boolean {
+        return try {
+            val clean = dataUrl.substringAfter("base64,", dataUrl)
+            val bytes = Base64.decode(clean, Base64.DEFAULT)
+            require(bytes.isNotEmpty()) { "الصورة فارغة" }
+            val dir = File(activity.cacheDir, "proof_cards").apply { mkdirs() }
+            dir.listFiles()?.forEach { old ->
+                if (old.isFile && System.currentTimeMillis() - old.lastModified() > TimeUnit.DAYS.toMillis(1)) {
+                    runCatching { old.delete() }
+                }
+            }
+            val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                .let { if (it.endsWith(".png", true)) it else "$it.png" }
+            val file = File(dir, safeName)
+            file.writeBytes(bytes)
+            val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", file)
+            activity.runOnUiThread {
+                runCatching {
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "image/png"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        if (caption.isNotBlank()) putExtra(Intent.EXTRA_TEXT, caption)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    activity.startActivity(Intent.createChooser(intent, "مشاركة بطاقة إثبات البراءة"))
+                }
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    // Compatibility adapter for the existing VIP and payment-receipt sharing flows.
+    @JavascriptInterface
+    fun shareLegacyImage(title: String, base64Png: String, caption: String) {
         auxPool.execute {
             runCatching {
                 val clean = base64Png.substringAfter("base64,", base64Png)
