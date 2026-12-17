@@ -2017,7 +2017,21 @@
     if(a==='hsDeadGo'){if(!isOwner()){toast('هذه العملية للمالك فقط');return;}close();let n=0;for(const u of(window.__nvhs_dead||[]))if(u['.id'])try{await api('DELETE','ip/hotspot/user/'+u['.id']);n++;}catch(_){}toast('تم حذف '+n+' كرتاً');await LD.hot();return;}
     if(a==='hsDiagCopy'){copyVal(window.__nvhs_report||'لا يوجد تقرير');return;}
 
-    if (a == 'go') { close(); go(btn.dataset.p); return; }
+    if (a == 'go') {
+      const target = btn.dataset.p;
+      if (target === 'ppp') {
+        close();
+        if (useDemo || !NA || !R.on) { toast('اتصل براوتر حقيقي أولاً لتشغيل إدارة البرودباند'); return; }
+        if (!window.NovaPppoePro || typeof window.NovaPppoePro.open !== 'function') { toast('واجهة Nova PPPoE Pro غير محمّلة'); return; }
+        window.NovaPppoePro.open({
+          runCmd: runCmd,
+          onPauseLive: pauseHomeLive,
+          onResumeLive: resumeHomeLive
+        }).catch(ex => toast(errAr(ex && ex.message || ex)));
+        return;
+      }
+      close(); go(target); return;
+    }
     if (a == 'reload') { toast('تحديث…'); await poll(true); if (LD[pg]) await LD[pg](); else render(); return; }
     if (a == 'f') { F = btn.dataset.v; render(); return; }
     if(a==='nbrefresh'){await loadBroadcastDevices();return;}
