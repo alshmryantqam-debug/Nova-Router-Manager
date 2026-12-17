@@ -378,10 +378,28 @@ class MikroTikBridge(
     }
 
     @JavascriptInterface
-    fun openUrl(url: String) {
-        activity.runOnUiThread {
-            runCatching { activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    fun openExternal(url: String): Boolean {
+        val uri = runCatching { Uri.parse(url.trim()) }.getOrNull() ?: return false
+        val scheme = uri.scheme?.lowercase() ?: return false
+        if (scheme != "http" && scheme != "https") return false
+
+        return try {
+            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (intent.resolveActivity(activity.packageManager) == null) return false
+            activity.runOnUiThread {
+                runCatching { activity.startActivity(intent) }
+            }
+            true
+        } catch (_: Exception) {
+            false
         }
+    }
+
+    @JavascriptInterface
+    fun openUrl(url: String) {
+        openExternal(url)
     }
 
     @JavascriptInterface
