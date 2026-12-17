@@ -281,7 +281,11 @@
     detailUser: null,
     modal: null,
     toastTimer: 0,
-    searchTimer: 0
+    searchTimer: 0,
+    liveTimer: null,
+    liveRunning: false,
+    liveInFlight: false,
+    liveSnapshot: null
   };
 
   function errText(e) {
@@ -472,9 +476,86 @@
 
   function findItem(name) { return S.items.find((x) => x.name === name) || null; }
 
-  /* -------------------- الجلب والسرعة الحية -------------------- */
-  async function refresh(silent = false) {
+  function paintLiveSpeeds() {
+    if (!S.root || !S.open) return;
+    const total = q('#nppp-live-total');
+    if (total) total.textContent = (S.totalDlBps / 1000000).toFixed(1) + 'M';
+    S.root.querySelectorAll('[data-speed-u]').forEach((wrap) => {
+      const name = wrap.getAttribute('data-speed-u') || '';
+      const speed = S.speeds[name] || { dlBps: 0, ulBps: 0 };
+      const item = findItem(name);
+      const dl = fmtSpeedParts(speed.dlBps), ul = fmtSpeedParts(speed.ulBps);
+      const pct = Math.min(1, speed.dlBps / 6000000);
+      const offset = (RING_C * (1 - (item && item.online ? Math.max(0.05, pct) : 0))).toFixed(1);
+      const color = !item || !item.online ? '#334155' : (speed.dlBps >= 3500000 ? '#EF4444' : (speed.dlBps >= 1500000 ? '#F59E0B' : '#22C55E'));
+      const value = wrap.querySelector('.nppp-rtxt b');
+      const unit = wrap.querySelector('.nppp-rtxt small');
+      const up = wrap.querySelector('.nppp-ul');
+      const arc = wrap.querySelector('.nppp-ring .arc');
+      if (value) value.textContent = dl.val;
+      if (unit) unit.textContent = dl.unit;
+      if (up) up.textContent = '↑ ' + ul.val + (ul.unit === 'Mbps' ? 'M' : 'K');
+      if (arc) { arc.style.strokeDashoffset = offset; arc.style.stroke = color; }
+    });
+  }
+
+  function stopLiveLoop() {
+    S.liveRunning = false;
+    if (S.liveTimer !== null) clearTimeout(S.liveTimer);
+    S.liveTimer = null;
+    S.liveSnapshot = null;
+  }
+
+  async function liveLoopTick() {
+    if (!S.liveRunning || !S.open) return;
+    if (S.busy || S.measuring || S.modal || S.sheetUser || S.detailUser) { stopLiveLoop(); return; }
+    S.liveInFlight = true;
+    try {
+      await withLive(async () => {
+        let res = await api('/interface/print', { '.proplist': 'name,rx-byte,tx-byte' }, 10000);
+        if (!res.ok) res = await api('/interface/print', {}, 10000);
+        if (!res.ok) throw new Error(res.error);
+        const now = Date.now();
+        const previous = S.liveSnapshot;
+        const previousMap = new Map((previous && previous.rows || []).map((row) => [row.name, row]));
+        const elapsed = previous ? Math.max(0.25, (now - previous.at) / 1000) : 0;
+        const next = {};
+        let sumDl = 0, sumUl = 0;
+        for (const row of res.data) {
+          const user = parsePppIfName(row.name);
+          if (!user) continue;
+          const prev = previousMap.get(row.name);
+          const dlBps = prev ? Math.round(Math.max(0, num(row['tx-byte']) - num(prev['tx-byte'])) * 8 / elapsed) : 0;
+          const ulBps = prev ? Math.round(Math.max(0, num(row['rx-byte']) - num(prev['rx-byte'])) * 8 / elapsed) : 0;
+          sumDl += dlBps;
+          sumUl += ulBps;
+          next[user] = { dlBps, ulBps, txTotal: num(row['tx-byte']), rxTotal: num(row['rx-byte']) };
+        }
+        S.liveSnapshot = { at: now, rows: res.data };
+        S.speeds = next;
+        S.totalDlBps = sumDl;
+        S.totalUlBps = sumUl;
+        paintLiveSpeeds();
+      });
+    } catch (_) {
+      // Failed samples retry on the next serial pass.
+    } finally {
+      S.liveInFlight = false;
+      if (S.liveRunning && S.open && !S.modal && !S.sheetUser && !S.detailUser && !S.busy) {
+        S.liveTimer = setTimeout(liveLoopTick, 2500);
+      }
+    }
+  }
+
+  function startLiveLoop() {
+    if (!S.open || S.liveRunning || S.busy || S.measuring || S.modal || S.sheetUser || S.detailUser) return;
+    S.liveRunning = true;
+    liveLoopTick();
+  }
+
+  /* -------------------- الجلب والسرعة الحية -------------------- */  async function refresh(silent = false) {
     if (S.busy) return;
+    stopLiveLoop();
     S.busy = true;
     if (!silent) S.loading = true;
     S.error = '';
@@ -515,6 +596,7 @@
       S.busy = false;
       S.loading = false;
       renderAll();
+      startLiveLoop();
     }
   }
 
@@ -525,6 +607,7 @@
 
   async function measureLiveSpeeds(silentToast = false) {
     if (S.busy || S.measuring) return;
+    stopLiveLoop();
     S.measuring = true;
     syncBusyUI();
     try {
@@ -569,12 +652,14 @@
     } finally {
       S.measuring = false;
       renderAll();
+      startLiveLoop();
     }
   }
 
   /* -------------------- الإجراءات الفعلية على الراوتر -------------------- */
   async function runAction(fn) {
     if (S.busy) { toast('انتظر انتهاء العملية الحالية', 'err'); return false; }
+    stopLiveLoop();
     S.busy = true;
     syncBusyUI();
     try {
@@ -586,6 +671,7 @@
     } finally {
       S.busy = false;
       syncBusyUI();
+      startLiveLoop();
     }
   }
 
@@ -1086,7 +1172,7 @@
       <div class="nppp-st ok"><b>${onlineCnt}</b><span>متصل</span></div>
       <div class="nppp-st"><b>${offlineCnt}</b><span>مقطوع</span></div>
       <div class="nppp-st er"><b>${expiredCnt}</b><span>منتهي</span></div>
-      <div class="nppp-st gd"><b class="num">${esc(totalSpeedTxt)}</b><span>السحب الحي</span></div>`;
+      <div class="nppp-st gd"><b class="num" id="nppp-live-total">${esc(totalSpeedTxt)}</b><span>السحب الحي</span></div>`;
   }
 
   function renderFilters() {
@@ -1152,7 +1238,7 @@
           </div>
         </div>
         <div class="nppp-cside">
-          <div class="nppp-ringwrap" data-act="${x.online ? 'ping' : 'sheet'}" data-u="${esc(x.name)}" title="${x.online ? 'اضغط لفحص البنج' : 'خيارات'}">
+          <div class="nppp-ringwrap" data-speed-u="${esc(x.name)}" data-act="${x.online ? 'ping' : 'sheet'}" data-u="${esc(x.name)}" title="${x.online ? 'اضغط لفحص البنج' : 'خيارات'}">
             <div class="nppp-ring">
               <svg viewBox="0 0 44 44">
                 <circle class="trk" cx="22" cy="22" r="18"/>
@@ -1558,6 +1644,7 @@
 
     const act = btn.dataset.act;
     const u = btn.dataset.u || '';
+    if (['sheet','open-detail','ping','open-pay','open-profile','open-turbo','open-cut','open-router','open-gps','open-edit','open-add','cashbox','submit-edit','submit-add','submit-pay','submit-profile','apply-turbo','do-kick','do-disable','do-enable','save-gps'].includes(act)) stopLiveLoop();
 
     if (act === 'close') close();
     else if (act === 'refresh') refresh(false);
@@ -1566,10 +1653,10 @@
     else if (act === 'twr') { S.towerFilter = btn.dataset.t; S.limit = PAGE_SIZE; renderStats(); renderFilters(); renderList(); }
     else if (act === 'more') { S.limit += PAGE_SIZE; renderList(); }
     else if (act === 'sheet') { S.sheetUser = u; renderSheet(); }
-    else if (act === 'close-sheet') { S.sheetUser = null; renderSheet(); }
+    else if (act === 'close-sheet') { S.sheetUser = null; renderSheet(); startLiveLoop(); }
     else if (act === 'open-detail') { S.sheetUser = null; renderSheet(); S.detailUser = u; renderDetail(); }
-    else if (act === 'close-detail') { S.detailUser = null; renderDetail(); }
-    else if (act === 'close-modal') { S.modal = null; renderModal(); }
+    else if (act === 'close-detail') { S.detailUser = null; renderDetail(); startLiveLoop(); }
+    else if (act === 'close-modal') { S.modal = null; renderModal(); startLiveLoop(); }
     else if (act === 'ping') { S.sheetUser = null; renderSheet(); runPingLab(u); }
     else if (act === 'open-pay') { S.sheetUser = null; renderSheet(); S.modal = { type: 'pay', user: u }; renderModal(); }
     else if (act === 'submit-pay') {
@@ -1694,12 +1781,11 @@
     S.root.hidden = false;
     renderAll();
     await refresh(false);
-    if (S.open && S.items.some((x) => x.online)) {
-      measureLiveSpeeds(true);
-    }
+    if (S.open) startLiveLoop();
   }
 
   function close() {
+    stopLiveLoop();
     S.open = false;
     S.sheetUser = null;
     S.detailUser = null;
