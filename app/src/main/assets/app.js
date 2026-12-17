@@ -1237,19 +1237,23 @@
   }
   function openHotspotPro() {
     close();
-    if (useDemo || !NA || !R.on) {
-      toast('اتصل براوتر حقيقي أولاً لتشغيل إدارة الهوتسبوت');
-      return;
-    }
     if (!window.NovaHotspotPro || typeof window.NovaHotspotPro.open !== 'function') {
       toast('واجهة Nova Hotspot Pro غير محمّلة؛ أعد تشغيل التطبيق');
       return;
     }
-    window.NovaHotspotPro.open({
-      runCmd: runCmd,
+    // لا نمنع ظهور الواجهة بسبب R.on؛ هذا المؤشر قد لا يعكس جاهزية جسر NA.cmd.
+    // عند عدم وجود اتصال حقيقي نعرض الواجهة ورسالة الخطأ داخلها بدلاً من صفحة فارغة.
+    const hotspotRunCmd = (path, params) => {
+      if (useDemo || !NA || typeof NA.cmd !== 'function') {
+        return Promise.reject(new Error('اتصل براوتر حقيقي أولاً لقراءة بيانات الهوتسبوت'));
+      }
+      return runCmd(path, params);
+    };
+    Promise.resolve(window.NovaHotspotPro.open({
+      runCmd: hotspotRunCmd,
       onPauseLive: pauseHomeLive,
       onResumeLive: resumeHomeLive
-    }).catch(ex => toast('تعذر فتح إدارة الهوتسبوت: ' + errAr(ex && ex.message || ex)));
+    })).catch(ex => toast('تعذر فتح إدارة الهوتسبوت: ' + errAr(ex && ex.message || ex)));
   }
 
   function openHotspotLauncher(){
