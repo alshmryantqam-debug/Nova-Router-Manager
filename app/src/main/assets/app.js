@@ -2511,6 +2511,12 @@
   });
 
   window.__back = () => {
+    const l2Root = $('#nvL2Root');
+    if (l2Root && l2Root.innerHTML.trim()) {
+      if (L2.running) { l2stop(); return true; }
+      l2Root.innerHTML = '';
+      return true;
+    }
     if ($('#nvHsRoot')?.innerHTML) { $('#nvHsRoot').innerHTML=''; document.body.classList.remove('nv-hs-open'); return true; }
     if (shOn()) { close(); return true; }
     if (SEL.size) { SEL.clear(); render(); return true; }
